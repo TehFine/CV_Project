@@ -17,10 +17,13 @@ import { ApplicationDocument } from '../jobs/schemas/application.schema';
 import { NotificationsGateway } from '../admin/gateways/notifications.gateway';
 import { AppLogger } from '../common/logger.service';
 import { Settings, SettingsDocument } from '../admin/schemas/settings.schema';
+import { AiEngineService } from '../ai-engine/ai-engine.service';
 
 @Injectable()
 export class CvScoringService {
   private readonly logger = AppLogger.forContext(CvScoringService.name);
+
+  // ── Legacy Gemini fields (kept for backward compat, will not be used) ──
   private geminiApiKey: string | null = null;
   private readonly GEMINI_MODEL = 'gemini-3.1-flash-lite';
   private readonly GEMINI_API_URL = `https://generativelanguage.googleapis.com/v1beta/models`;
@@ -32,14 +35,19 @@ export class CvScoringService {
     private applicationModel: Model<ApplicationDocument>,
     @InjectModel(Settings.name) private settingsModel: Model<SettingsDocument>,
     private notificationsGateway: NotificationsGateway,
+    private readonly aiEngine: AiEngineService,
   ) {
+    // AI Engine local is always available — no API key needed.
+    this.logger.success(
+      'AI Engine Local (TF-IDF + Naive Bayes + KNN + BM25 + Expert System) đã sẵn sàng.',
+      { action: 'init' },
+    );
+    // Keep reading GEMINI_API_KEY for display purposes only (admin settings)
     const apiKey = this.configService.get<string>('GEMINI_API_KEY');
     if (apiKey) {
       this.geminiApiKey = apiKey;
-      this.logger.success('Gemini AI configured', { action: 'init' });
-    } else {
       this.logger.warn(
-        'GEMINI_API_KEY không được cấu hình. Sẽ dùng local fallback.',
+        'GEMINI_API_KEY được phát hiện nhưng KHÔNG được sử dụng. Hệ thống đang chạy AI Engine local.',
         { action: 'init' },
       );
     }
@@ -464,237 +472,103 @@ export class CvScoringService {
 
     const cvText = await this.parsePdf(pdfBuffer);
 
-    // Step 1: Local Knowledge Base match
-    const localScore = this.scoreByKeywords(cvText, job);
-
-    // Step 2: Use Gemini for deep analysis
-    if (this.geminiApiKey) {
-      const detectedRole = this.detectRole(cvText, job);
-      const topKeywords = this.getTopKeywords(detectedRole);
-      const industryWeightedPrompt = this.buildIndustryWeightedPrompt(cvText, detectedRole, job);
-
-      const prompt = `
-Bạn là một Head of Talent Acquisition với 10 năm kinh nghiệm tuyển dụng IT. Hãy đánh giá CV của ứng viên so với yêu cầu công việc cụ thể dành cho NHÀ TUYỂN DỤNG dưới góc độ TRI THỨC chuyên ngành.
-
----
-### BỐI CẢNH & THÔNG TIN TUYỂN DỤNG:
-- Vị trí tuyển dụng: ${job.title}
-- Mô tả công việc (JD): ${job.description || 'N/A'}
-${job.requirements && job.requirements.length > 0 ? `- Yêu cầu công việc:\n  + ${job.requirements.join('\n  + ')}` : ''}
-${job.tags && job.tags.length > 0 ? `- Từ khóa cốt lõi của JD: ${job.tags.join(', ')}` : ''}
-
----
-### NGUYÊN TẮC SUY LUẬN TRI THỨC (BẮT BUỘC):
-1. **Kiểm tra tính hợp lệ của CV (Spam Check)**: Kiểm tra xem văn bản dưới đây có THỰC SỰ là một bản Sơ yếu lý lịch (CV/Resume) hay không. Nếu văn bản là rác, bài báo, tài liệu linh tinh, hãy trả về JSON với "isValidCv": false và nêu rõ lý do tại "spamReason".
-2. **Kỹ năng thực dùng vs. Chỉ liệt kê**: 
-   - Kỹ năng CÓ DÙNG THẬT: xuất hiện trực tiếp trong phần mô tả công việc, dự án cụ thể, có vai trò, đóng góp hoặc kết quả rõ ràng.
-   - Kỹ năng CHỈ LIỆT KÊ: Chỉ ghi ở phần "Kỹ năng/Skills" mà không được nhắc đến hay chứng minh trong bất kỳ dự án hoặc kinh nghiệm thực tế nào.
-   - Hãy phân tích và phân loại rõ ràng trong trường "skill_analysis".
-3. **Suy ra LEVEL thực tế (Intern / Fresher / Junior / Middle / Senior / Lead)**: 
-   - Đánh giá dựa trên độ phức tạp của công việc đã làm, kiến trúc hệ thống, mức độ tự chủ trong công việc và các quyết định kỹ thuật đã đưa ra, CHỨ KHÔNG DỰA VÀO số năm kinh nghiệm ghi trong CV.
-   - Nêu rõ lý do xác định level này trong phần "level_assessment_reason".
-4. **Nhận xét chất lượng dự án (Project Quality)**: Đánh giá quy mô dự án (lượng user, traffic, database size, complexity), công nghệ sử dụng, vai trò của ứng viên (lead, key member, support) và các đóng góp có rõ ràng, đo lường được bằng số liệu không.
-5. **Đề xuất 3 vị trí phù hợp nhất**: Đề xuất 3 vị trí IT phù hợp nhất với năng lực hiện tại của ứng viên.
-6. **Insight cho nhà tuyển dụng (employer_insight)**:
-   - "hire_recommendation": Trả về một trong ba giá trị: "Nên mời phỏng vấn", "Cân nhắc", hoặc "Không phù hợp".
-   - "interview_focus": Đưa ra danh sách 2-4 câu hỏi/chủ đề kỹ thuật cần tập trung xoáy sâu khi phỏng vấn ứng viên này (ví dụ: hỏi về những điểm nghi vấn trong CV, hoặc kiểm tra sâu kỹ năng thế mạnh/kỹ năng chỉ liệt kê).
-   - "onboarding_risk": Nêu rõ rủi ro/khó khăn có thể gặp phải nếu tuyển dụng ứng viên này (ví dụ: thiếu kinh nghiệm thực tế với cloud, thiếu tư duy thiết kế hệ thống, cần training thêm mảng bảo mật...).
-
----
-### TIÊU CHÍ ĐÁNH GIÁ ƯU TIÊN VỊ TRÍ ${detectedRole.toUpperCase()}:
-Với vị trí này, các kỹ năng cốt lõi cần đánh giá ưu tiên là: ${topKeywords.join(', ')}. Hãy chú trọng đánh giá mức độ thành thạo thực sự của ứng viên với các kỹ năng này.
-${industryWeightedPrompt}
-
----
-### NỘI DUNG VĂN BẢN CV CỦA ỨNG VIÊN:
-${cvText}
-
----
-### YÊU CẦU OUTPUT:
-Hãy phân tích và trả về kết quả dưới dạng JSON duy nhất, khớp chính xác cấu trúc sau. Nhận xét và phản hồi phải bằng tiếng Việt.
-
-{
-  "isValidCv": true,
-  "spamReason": "",
-  "overall": (số từ 1-100 đại diện cho điểm tổng quan phù hợp với JD hoặc vị trí ứng tuyển),
-  "grade": "A/B/C/D",
-  "gradeLabel": "Tốt/Khá/Trung bình/Yếu",
-  "level_assessment": "Intern / Fresher / Junior / Middle / Senior / Lead",
-  "level_assessment_reason": "Lý do xác định level dựa trên độ phức tạp công việc đã làm",
-  "recommended_roles": ["Vị trí phù hợp nhất 1", "Vị trí phù hợp nhất 2", "Vị trí phù hợp nhất 3"],
-  "project_quality": "Nhận xét chất lượng dự án: quy mô, công nghệ, vai trò đóng góp có rõ ràng không",
-  "skill_analysis": {
-    "used_in_projects": ["kỹ năng/công nghệ có dùng thực sự trong dự án/mô tả công việc"],
-    "listed_only": ["kỹ năng/công nghệ chỉ liệt kê ở phần kỹ năng mà không thấy dùng trong dự án"]
-  },
-  "strengths": ["điểm mạnh thực tế 1", "điểm mạnh thực tế 2"],
-  "improvements": ["điểm cần cải thiện/học thêm 1", "điểm cần cải thiện/học thêm 2"],
-  "review": "Bản nhận xét tổng quan ngắn gọn về CV dưới góc nhìn nhà tuyển dụng (tiếng Việt, từ 3-5 câu)",
-  "categories": [
-    {
-      "key": "skills_match",
-      "label": "Kỹ năng phù hợp",
-      "score": (số từ 0-100),
-      "feedback": "Phản hồi chi tiết về sự phù hợp kỹ năng",
-      "suggestions": ["Gợi ý cải thiện kỹ năng 1", "Gợi ý 2"]
-    },
-    {
-      "key": "experience",
-      "label": "Kinh nghiệm làm việc",
-      "score": (số từ 0-100),
-      "feedback": "Phản hồi chi tiết về kinh nghiệm và độ phức tạp công việc đã làm",
-      "suggestions": ["Gợi ý cải thiện kinh nghiệm 1", "Gợi ý 2"]
-    },
-    {
-      "key": "education",
-      "label": "Học vấn & Chứng chỉ",
-      "score": (số từ 0-100),
-      "feedback": "Phản hồi chi tiết về học vấn, ngành học và chứng chỉ chuyên môn",
-      "suggestions": ["Gợi ý học tập/lấy chứng chỉ 1"]
-    },
-    {
-      "key": "format",
-      "label": "Định dạng & Trình bày",
-      "score": (số từ 0-100),
-      "feedback": "Phản hồi chi tiết về bố cục, ngữ pháp, độ dài CV",
-      "suggestions": ["Gợi ý trình bày 1"]
-    },
-    {
-      "key": "keywords",
-      "label": "Từ khóa & ATS",
-      "score": (số từ 0-100),
-      "feedback": "Phản hồi về mức độ bao phủ từ khóa so với vị trí/JD",
-      "suggestions": ["Gợi ý bổ sung từ khóa cốt lõi 1"]
-    }
-  ],
-  "employer_insight": {
-    "hire_recommendation": "Nên mời phỏng vấn / Cân nhắc / Không phù hợp",
-    "interview_focus": ["Điểm cần hỏi sâu khi phỏng vấn 1", "Điểm 2"],
-    "onboarding_risk": "Rủi ro nếu tuyển: ứng viên có thể thiếu gì"
-  }
-}
-`;
-      const responseText = await this.callGemini(prompt);
-      if (responseText) {
-        try {
-          const cleaned = responseText
-            .replace(/^```json\s*/i, '')
-            .replace(/\s*```$/i, '');
-          const parsed = JSON.parse(cleaned);
-
-          if (parsed.isValidCv === false) {
-            throw new Error(
-              `SPAM_CV:${parsed.spamReason || 'Tài liệu tải lên không giống một bản CV hợp lệ. Vui lòng kiểm tra lại.'}`,
-            );
-          }
-
-          const aiScore = parsed.overall ? parsed.overall / 10 : localScore;
-          const finalScore = Math.max(1, Math.min(10, Math.round(aiScore)));
-          const review = parsed.review || 'Không có nhận xét chi tiết từ AI.';
-
-          const finalResult = {
-            id: 'cv_score_' + Date.now(),
-            fileName,
-            scoredAt: new Date().toISOString(),
-            ...parsed,
-          };
-
-          if (candidateId) {
-            const saved = await this.saveScore(
-              candidateId,
-              finalResult,
-              'employer_match',
-              (job as any)._id.toString(),
-              'employer_uploaded.pdf',
-              pdfBuffer,
-            );
-
-            await this.applicationModel.updateOne(
-              {
-                jobId: (job as any)._id,
-                candidateId: candidateId as any,
-              },
-              { aiScoreId: saved._id, cvId: saved._id.toString() },
-            );
-            finalResult.id = saved._id.toString();
-          }
-
-          return {
-            score: finalScore,
-            review,
-            ...finalResult,
-          };
-        } catch (parseError) {
-          if (parseError.message && parseError.message.startsWith('SPAM_CV:')) {
-            throw new Error(parseError.message.replace('SPAM_CV:', ''));
-          }
-          this.logger.fail('Parse JSON từ Gemini thất bại (employer)', {
-            action: 'score_cv',
-            error: parseError.message,
-          });
-        }
-      }
-    }
-
-    // Fallback if Gemini is not configured or failed
-    this.logger.warn('Dùng local fallback scoring (không có Gemini)', {
-      action: 'score_cv_fallback',
+    // ── AI Engine Local (không cần API key) ─────────────────────
+    this.logger.log('Phân tích CV với AI Engine local (employer_match)', {
+      action: 'score_cv',
+      jobTitle: job.title,
     });
+
+    try {
+      const aiResult = await this.aiEngine.analyzeCV({
+        cvText,
+        jobTitle: job.title,
+        jobDescription: job.description,
+        jobRequirements: job.requirements || [],
+        jobTags: job.tags || [],
+      });
+
+      if (!aiResult.isValidCv) {
+        throw new Error(aiResult.spamReason || 'Tài liệu không hợp lệ.');
+      }
+
+      const finalScore = Math.max(1, Math.min(10, Math.round(aiResult.overall / 10)));
+      const finalResult = {
+        id: 'cv_score_' + Date.now(),
+        fileName,
+        scoredAt: new Date().toISOString(),
+        ...aiResult,
+      };
+
+      if (candidateId) {
+        const saved = await this.saveScore(
+          candidateId,
+          finalResult,
+          'employer_match',
+          (job as any)._id.toString(),
+          'employer_uploaded.pdf',
+          pdfBuffer,
+        );
+        await this.applicationModel.updateOne(
+          { jobId: (job as any)._id, candidateId: candidateId as any },
+          { aiScoreId: saved._id, cvId: saved._id.toString() },
+        );
+        finalResult.id = saved._id.toString();
+      }
+
+      return { score: finalScore, review: aiResult.review, ...finalResult };
+    } catch (err) {
+      if ((err as Error).message && !(err as Error).message.includes('AI Engine')) {
+        // Re-throw business errors (e.g. invalid CV)
+        throw err;
+      }
+      this.logger.fail('AI Engine thất bại, dùng KB fallback', { error: (err as Error).message });
+    }
+
+    // ── Fallback: Local Knowledge Base only ──────────────────────
+    const localScore = this.scoreByKeywords(cvText, job);
     const matchPercentage = Math.round((localScore / 10) * 100);
     const fallbackReview = `Đánh giá tự động: CV của ứng viên khớp khoảng ${matchPercentage}% từ khóa yêu cầu của công việc.`;
-
     const overall = localScore * 10;
     const fallbackResult = {
       isValidCv: true,
       spamReason: '',
       overall,
-      grade: overall >= 85 ? 'A' : overall >= 70 ? 'B' : overall >= 55 ? 'C' : 'D',
-      gradeLabel: overall >= 85 ? 'Tốt' : overall >= 70 ? 'Khá' : overall >= 55 ? 'Trung bình' : 'Yếu',
+      grade: overall >= 80 ? 'A' : overall >= 65 ? 'B' : overall >= 50 ? 'C' : 'D',
+      gradeLabel: overall >= 80 ? 'Tốt' : overall >= 65 ? 'Khá' : overall >= 50 ? 'Trung bình' : 'Yếu',
       level_assessment: 'Junior',
       level_assessment_reason: 'Xác định tự động qua từ khóa cục bộ',
       recommended_roles: [job.title],
-      project_quality: 'Chưa thể đánh giá chi tiết qua fallback cục bộ',
-      skill_analysis: {
-        used_in_projects: [],
-        listed_only: []
-      },
+      project_quality: 'Chưa thể đánh giá chi tiết',
+      skill_analysis: { used_in_projects: [], listed_only: [] },
       strengths: ['Khớp từ khóa tốt'],
       improvements: ['Cần rà soát và bổ sung chi tiết theo yêu cầu tuyển dụng'],
       review: fallbackReview,
       categories: [
         { key: 'skills_match', label: 'Kỹ năng', score: overall },
-        { key: 'experience', label: 'Kinh nghiệm', score: overall },
-        { key: 'education', label: 'Học vấn', score: overall },
-        { key: 'format', label: 'Trình bày', score: overall },
-        { key: 'keywords', label: 'Từ khóa ATS', score: overall },
+        { key: 'experience',   label: 'Kinh nghiệm', score: overall },
+        { key: 'education',    label: 'Học vấn', score: overall },
+        { key: 'format',       label: 'Trình bày', score: overall },
+        { key: 'keywords',     label: 'Từ khóa ATS', score: overall },
       ],
       employer_insight: {
-        hire_recommendation: overall >= 70 ? 'Cân nhắc' : 'Không phù hợp',
+        hire_recommendation: overall >= 65 ? 'Cân nhắc' : 'Không phù hợp',
         interview_focus: ['Kiểm tra các kỹ năng thực tế dự án'],
-        onboarding_risk: 'Cần đánh giá kỹ lưỡng hơn do dùng hệ thống tự động fallback'
-      }
+        onboarding_risk: 'Cần đánh giá kỹ lưỡng hơn',
+      },
     };
 
     if (candidateId) {
       const saved = await this.saveScore(
-        candidateId,
-        fallbackResult,
-        'employer_match',
-        (job as any)._id.toString(),
-        'employer_uploaded.pdf',
-        pdfBuffer,
+        candidateId, fallbackResult, 'employer_match',
+        (job as any)._id.toString(), 'employer_uploaded.pdf', pdfBuffer,
       );
-
       await this.applicationModel.updateOne(
         { jobId: (job as any)._id, candidateId: candidateId as any },
         { aiScoreId: saved._id, cvId: saved._id.toString() },
       );
     }
 
-    return {
-      score: localScore,
-      review: fallbackReview,
-    };
+    return { score: localScore, review: fallbackReview };
   }
 
   async generateEmployerContext(
@@ -998,148 +872,57 @@ Trả về JSON theo định dạng chính xác sau (vui lòng phản hồi bằ
 
     const cvText = await this.parsePdf(pdfBuffer);
 
-    if (this.geminiApiKey) {
-      const detectedRole = this.detectRole(cvText, jobContext, targetPosition);
-      const topKeywords = this.getTopKeywords(detectedRole);
-      const industryWeightedPrompt = this.buildIndustryWeightedPrompt(cvText, detectedRole, jobContext);
+    // ── AI Engine Local (không cần API key) ─────────────────────
+    this.logger.log('Phân tích CV với AI Engine local (candidate)', {
+      action: 'score_candidate_cv',
+      targetPosition,
+    });
 
-      const prompt = `
-Bạn là một Head of Talent Acquisition với 10 năm kinh nghiệm tuyển dụng IT. Hãy phân tích CV của ứng viên một cách cực kỳ chi tiết, khách quan và chuyên sâu dưới góc độ TRI THỨC chuyên ngành.
+    try {
+      const aiResult = await this.aiEngine.analyzeCV({
+        cvText,
+        jobTitle: jobContext?.title ?? targetPosition,
+        jobDescription: jobContext?.description,
+        jobRequirements: jobContext?.requirements || [],
+        jobTags: jobContext?.tags || [],
+      });
 
----
-### BỐI CẢNH & THÔNG TIN TUYỂN DỤNG:
-- Vị trí ứng tuyển: ${jobContext ? jobContext.title : targetPosition}
-${jobContext ? `- Mô tả công việc (JD): ${jobContext.description}` : ''}
-${jobContext && jobContext.requirements && jobContext.requirements.length > 0 ? `- Yêu cầu công việc:\n  + ${jobContext.requirements.join('\n  + ')}` : ''}
-${jobContext && jobContext.tags && jobContext.tags.length > 0 ? `- Từ khóa cốt lõi của JD: ${jobContext.tags.join(', ')}` : ''}
-
----
-### NGUYÊN TẮC SUY LUẬN TRI THỨC (BẮT BUỘC):
-1. **Kiểm tra tính hợp lệ của CV (Spam Check)**: Trước tiên, kiểm tra xem văn bản dưới đây có THỰC SỰ là một bản Sơ yếu lý lịch (CV/Resume) hay không. Nếu văn bản là rác, bài báo, tài liệu linh tinh, hãy trả về JSON với "isValidCv": false và nêu rõ lý do tại "spamReason".
-2. **Kỹ năng thực dùng vs. Chỉ liệt kê**: 
-   - Kỹ năng CÓ DÙNG THẬT: xuất hiện trực tiếp trong phần mô tả công việc, dự án cụ thể, có vai trò, đóng góp hoặc kết quả rõ ràng.
-   - Kỹ năng CHỈ LIỆT KÊ: Chỉ ghi ở phần "Kỹ năng/Skills" mà không được nhắc đến hay chứng minh trong bất kỳ dự án hoặc kinh nghiệm thực tế nào.
-   - Hãy phân tích và phân loại rõ ràng trong trường "skill_analysis".
-3. **Suy ra LEVEL thực tế (Intern / Fresher / Junior / Middle / Senior / Lead)**: 
-   - Đánh giá dựa trên độ phức tạp của công việc đã làm, kiến trúc hệ thống, mức độ tự chủ trong công việc và các quyết định kỹ thuật đã đưa ra, CHỨ KHÔNG DỰA VÀO số năm kinh nghiệm ghi trong CV.
-   - Nêu rõ lý do suy ra level này trong phần "level_assessment_reason".
-4. **Nhận xét chất lượng dự án (Project Quality)**: Đánh giá quy mô dự án (lượng user, traffic, database size, complexity), công nghệ sử dụng, vai trò của ứng viên (lead, key member, support) và các đóng góp có rõ ràng, đo lường được bằng số liệu không.
-5. **Đề xuất 3 vị trí phù hợp nhất**: Đề xuất 3 vị trí IT (job positions) phù hợp nhất với năng lực hiện tại của ứng viên.
-
----
-### TIÊU CHÍ ĐÁNH GIÁ ƯU TIÊN VỊ TRÍ ${detectedRole.toUpperCase()}:
-Với vị trí này, các kỹ năng cốt lõi cần đánh giá ưu tiên là: ${topKeywords.join(', ')}. Hãy chú trọng đánh giá mức độ thành thạo thực sự của ứng viên với các kỹ năng này.
-${industryWeightedPrompt}
-
----
-### NỘI DUNG VĂN BẢN CV CỦA ỨNG VIÊN:
-${cvText}
-
----
-### YÊU CẦU OUTPUT:
-Hãy phân tích và trả về kết quả dưới dạng JSON duy nhất, khớp chính xác cấu trúc sau. Nhận xét và phản hồi phải bằng tiếng Việt.
-
-{
-  "isValidCv": true,
-  "spamReason": "",
-  "overall": (số từ 1-100 đại diện cho điểm tổng quan phù hợp với JD hoặc vị trí ứng tuyển),
-  "grade": "A/B/C/D",
-  "gradeLabel": "Tốt/Khá/Trung bình/Yếu",
-  "level_assessment": "Intern / Fresher / Junior / Middle / Senior / Lead",
-  "level_assessment_reason": "Lý do xác định level dựa trên độ phức tạp công việc đã làm",
-  "recommended_roles": ["Vị trí phù hợp nhất 1", "Vị trí phù hợp nhất 2", "Vị trí phù hợp nhất 3"],
-  "project_quality": "Nhận xét chất lượng dự án: quy mô, công nghệ, vai trò đóng góp có rõ ràng không",
-  "skill_analysis": {
-    "used_in_projects": ["kỹ năng/công nghệ có dùng thực sự trong dự án/mô tả công việc"],
-    "listed_only": ["kỹ năng/công nghệ chỉ liệt kê ở phần kỹ năng mà không thấy dùng trong dự án"]
-  },
-  "strengths": ["điểm mạnh thực tế 1", "điểm mạnh thực tế 2"],
-  "improvements": ["điểm cần cải thiện/học thêm 1", "điểm cần cải thiện/học thêm 2"],
-  "review": "Bản nhận xét tổng quan ngắn gọn về CV (tiếng Việt, từ 3-5 câu)",
-  "categories": [
-    {
-      "key": "skills_match",
-      "label": "Kỹ năng phù hợp",
-      "score": (số từ 0-100),
-      "feedback": "Phản hồi chi tiết về sự phù hợp kỹ năng",
-      "suggestions": ["Gợi ý cải thiện kỹ năng 1", "Gợi ý 2"]
-    },
-    {
-      "key": "experience",
-      "label": "Kinh nghiệm làm việc",
-      "score": (số từ 0-100),
-      "feedback": "Phản hồi chi tiết về kinh nghiệm và độ phức tạp công việc đã làm",
-      "suggestions": ["Gợi ý cải thiện kinh nghiệm 1", "Gợi ý 2"]
-    },
-    {
-      "key": "education",
-      "label": "Học vấn & Chứng chỉ",
-      "score": (số từ 0-100),
-      "feedback": "Phản hồi chi tiết về học vấn, ngành học và chứng chỉ chuyên môn",
-      "suggestions": ["Gợi ý học tập/lấy chứng chỉ 1"]
-    },
-    {
-      "key": "format",
-      "label": "Định dạng & Trình bày",
-      "score": (số từ 0-100),
-      "feedback": "Phản hồi chi tiết về bố cục, ngữ pháp, độ dài CV",
-      "suggestions": ["Gợi ý trình bày 1"]
-    },
-    {
-      "key": "keywords",
-      "label": "Từ khóa & ATS",
-      "score": (số từ 0-100),
-      "feedback": "Phản hồi về mức độ bao phủ từ khóa so với vị trí/JD",
-      "suggestions": ["Gợi ý bổ sung từ khóa cốt lõi 1"]
-    }
-  ]
-}
-`;
-      const responseText = await this.callGemini(prompt);
-      if (responseText) {
-        try {
-          const cleaned = responseText
-            .replace(/^```json\s*/i, '')
-            .replace(/\s*```$/i, '');
-          const parsed = JSON.parse(cleaned);
-
-          if (parsed.isValidCv === false) {
-            throw new Error(
-              `SPAM_CV:${parsed.spamReason || 'Tài liệu tải lên không giống một bản CV hợp lệ. Vui lòng kiểm tra lại.'}`,
-            );
-          }
-
-          const finalResult = {
-            id: 'cv_score_' + Date.now(),
-            fileName,
-            scoredAt: new Date().toISOString(),
-            ...parsed,
-          };
-          if (userId) {
-            const savedScore = await this.saveScore(
-              userId,
-              finalResult,
-              jobContext ? 'candidate_self_score' : 'general_analysis',
-              jobContext ? (jobContext as any)._id.toString() : undefined,
-              fileName,
-              pdfBuffer,
-            );
-            finalResult.id = savedScore._id.toString();
-          }
-          return finalResult;
-        } catch (parseError) {
-          if (parseError.message && parseError.message.startsWith('SPAM_CV:')) {
-            throw new Error(parseError.message.replace('SPAM_CV:', ''));
-          }
-          this.logger.fail('Parse Gemini response thất bại (candidate)', {
-            action: 'score_candidate_cv',
-            error: parseError.message,
-          });
-        }
+      if (!aiResult.isValidCv) {
+        throw new Error(aiResult.spamReason || 'Tài liệu không hợp lệ.');
       }
+
+      const finalResult: any = {
+        id: 'cv_score_' + Date.now(),
+        fileName,
+        scoredAt: new Date().toISOString(),
+        ...aiResult,
+      };
+
+      if (userId) {
+        const savedScore = await this.saveScore(
+          userId,
+          finalResult,
+          jobContext ? 'candidate_self_score' : 'general_analysis',
+          jobContext ? (jobContext as any)._id.toString() : undefined,
+          fileName,
+          pdfBuffer,
+        );
+        finalResult.id = savedScore._id.toString();
+      }
+
+      return finalResult;
+    } catch (err) {
+      const errMsg = (err as Error).message || '';
+      // Re-throw validation errors (not AI Engine internal errors)
+      if (errMsg && !errMsg.includes('AI Engine') && !errMsg.includes('Tài liệu không hợp lệ')) {
+        throw err;
+      }
+      this.logger.fail('AI Engine thất bại, dùng KB fallback (candidate)', {
+        error: errMsg,
+      });
     }
 
-    // Fallback: Local Knowledge Base Analysis if AI fails
+    // ── Fallback: Local Knowledge Base Analysis ───────────────────
     const fallbackResult = this.evaluateCandidateLocalScore(
       cvText,
       targetPosition,
@@ -1152,10 +935,7 @@ Hãy phân tích và trả về kết quả dưới dạng JSON duy nhất, kh�
       level_assessment_reason: 'Đánh giá tự động qua fallback cục bộ',
       recommended_roles: [targetPosition || 'Developer'],
       project_quality: 'Không thể phân tích sâu bằng local fallback',
-      skill_analysis: {
-        used_in_projects: [],
-        listed_only: []
-      }
+      skill_analysis: { used_in_projects: [], listed_only: [] },
     };
 
     if (userId) {
@@ -1167,7 +947,7 @@ Hãy phân tích và trả về kết quả dưới dạng JSON duy nhất, kh�
         fileName,
         pdfBuffer,
       );
-      fallbackResult.id = savedScore._id.toString();
+      (fallbackResult as any).id = savedScore._id.toString();
     }
     return fallbackResult;
   }

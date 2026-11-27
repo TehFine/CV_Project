@@ -8,12 +8,14 @@ import { AdminModule } from '../admin/admin.module';
 import { CvScore, CvScoreSchema } from './schemas/cv-score.schema';
 import { ApplicationSchema } from '../jobs/schemas/application.schema';
 import { Settings, SettingsSchema } from '../admin/schemas/settings.schema';
+import { AiEngineModule } from '../ai-engine/ai-engine.module';
 
 @Module({
   imports: [
     ConfigModule,
     JobsModule,
     AdminModule,
+    AiEngineModule,
     MongooseModule.forFeature([
       { name: CvScore.name, schema: CvScoreSchema },
       { name: 'Application', schema: ApplicationSchema },
