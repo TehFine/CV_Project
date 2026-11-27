@@ -14,6 +14,8 @@
  *   4. BM25          → keyword/ATS coverage score
  *   5. Expert System → level, project_quality, employer_insight, review
  *   6. Weighted Scoring → overall score + grade + categories
+ *   7. HuggingFace   → semantic similarity + NER skill extraction (optional)
+ *      └→ Blend thêm 20-30% nếu Python sidecar đang chạy
  * ─────────────────────────────────────────────────────────────
  */
 import { Injectable } from '@nestjs/common';
@@ -22,6 +24,7 @@ import { NaiveBayesService } from './algorithms/naive-bayes.service';
 import { KnnService } from './algorithms/knn.service';
 import { Bm25Service } from './algorithms/bm25.service';
 import { ExpertSystemService } from './algorithms/expert-system.service';
+import { HuggingFaceService } from './algorithms/huggingface.service';
 import {
   analyzeCVLocal,
   INDUSTRY_WEIGHT_CONFIG,
@@ -86,6 +89,16 @@ export interface AiEngineResult {
     tfidfSimilarity: number;
     knnPrimaryRole: string;
     expertSystemConfidence: number;
+    // HuggingFace sidecar (optional — null nếu sidecar không chạy)
+    huggingFace: {
+      semanticScore: number;
+      skillMatchScore: number;
+      extractedSkills: string[];
+      missingSkills: string[];
+      blendWeight: number;
+      embeddingModel: string;
+      nerModel: string;
+    } | null;
   };
 }
 
@@ -140,6 +153,7 @@ export class AiEngineService {
     private readonly knn: KnnService,
     private readonly bm25: Bm25Service,
     private readonly expertSystem: ExpertSystemService,
+    private readonly huggingFace: HuggingFaceService,
   ) {}
 
   /**
@@ -254,9 +268,18 @@ export class AiEngineService {
     }
     overall = Math.min(100, Math.max(0, overall));
 
-    const { grade, label: gradeLabel } = gradeFromScore(overall);
+    // ── Step 9: HuggingFace Sidecar (optional) ───────────────
+    // Gọi Python sidecar async — nếu không chạy sẽ trả null (graceful fallback)
+    const jdForHF = hasJd ? jdText : undefined;
+    const hfAnalysis = await this.huggingFace.analyze(cvText, jdForHF, primaryRole);
 
-    // ── Step 9: Build categories for frontend ───────────────
+    // Blend HF score vào overall nếu sidecar available
+    const hfBlend = this.huggingFace.blendScore(overall, hfAnalysis);
+    const finalOverall = hfBlend.finalScore;
+
+    const { grade, label: gradeLabel } = gradeFromScore(finalOverall);
+
+    // ── Step 10: Build categories for frontend ───────────────
     const categories = this.buildCategories({
       catScores,
       kbResult,
@@ -264,11 +287,11 @@ export class AiEngineService {
       industryConfig,
     });
 
-    // ── Step 10: Compose final result ───────────────────────
+    // ── Step 11: Compose final result ───────────────────────
     return {
       isValidCv: true,
       spamReason: '',
-      overall,
+      overall: finalOverall,
       grade,
       gradeLabel,
 
@@ -299,6 +322,17 @@ export class AiEngineService {
         tfidfSimilarity,
         knnPrimaryRole: primaryRole,
         expertSystemConfidence: expertResult.levelAssessment.confidence,
+        huggingFace: hfAnalysis
+          ? {
+              semanticScore: hfAnalysis.semantic_score_100,
+              skillMatchScore: hfAnalysis.skill_match_score,
+              extractedSkills: hfAnalysis.extracted_skills,
+              missingSkills: hfAnalysis.top_missing_skills,
+              blendWeight: hfBlend.blendDetails?.hfWeight ?? 0,
+              embeddingModel: hfAnalysis.semantic_model,
+              nerModel: hfAnalysis.ner_model,
+            }
+          : null,
       },
     };
   }
@@ -334,6 +368,7 @@ export class AiEngineService {
         tfidfSimilarity: 0,
         knnPrimaryRole: 'unknown',
         expertSystemConfidence: 0,
+        huggingFace: null,
       },
     };
   }
