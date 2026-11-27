@@ -37,3 +37,4 @@ lerna-debug.log*
 dist/
 build/
 *.js.map
+ai-sidecar/__pycache__/

@@ -231,6 +231,17 @@ def extract_skills_ner(cv_text: str) -> tuple[list[str], list[dict]]:
         skills = []
         entities_out = []
 
+        # Known tech keywords để whitelist (bổ sung cho NER khi model classify sai)
+        TECH_KEYWORDS = {
+            "react native", "react", "vue", "angular", "flutter", "dart", "swift",
+            "kotlin", "android", "ios", "javascript", "typescript", "python", "java",
+            "nodejs", "node.js", "nestjs", "express", "fastapi", "django", "spring",
+            "docker", "kubernetes", "git", "redux", "graphql", "rest api", "firebase",
+            "mongodb", "postgresql", "mysql", "redis", "aws", "azure", "linux",
+            "html", "css", "tailwind", "webpack", "expo", "xcode", "socket.io",
+            "pytorch", "tensorflow", "scikit-learn", "pandas", "numpy",
+        }
+
         for ent in all_raw_entities:
             word = ent["word"].strip().lower()
             # Làm sạch artifact từ tokenizer BERT (##subword)
@@ -247,8 +258,11 @@ def extract_skills_ner(cv_text: str) -> tuple[list[str], list[dict]]:
                 "score": round(score, 4),
             })
 
-            # Chỉ lấy entities liên quan đến skills/designation
-            if any(tag in group.upper() for tag in ["SKILL", "DESIG", "TECH", "TOOL"]):
+            group_upper = group.upper()
+            is_skill_entity = any(tag in group_upper for tag in ["SKILL", "DESIG", "TECH", "TOOL", "COMP"])
+            
+            # Strategy 1: entity được model classify là skills category
+            if is_skill_entity:
                 # Post-process: nếu entity dài và chứa delimiter → split thành sub-skills
                 if len(word) > 20 and any(d in word for d in [",", "|", "/", "•", "·", " and "]):
                     delimiters = [",", "|", "/", "•", "·", " and "]
@@ -261,9 +275,15 @@ def extract_skills_ner(cv_text: str) -> tuple[list[str], list[dict]]:
                             skills.append(sub)
                 elif len(word) >= 2 and word not in skills:
                     skills.append(word)
+            
+            # Strategy 2: bất kỳ entity nào match tech keywords → thêm vào skills
+            for kw in TECH_KEYWORDS:
+                if kw in word and kw not in skills:
+                    skills.append(kw)
+                    break
 
         # Dedup và clean
-        skills = [s for s in skills if s and not s.startswith("##")]
+        skills = [s for s in dict.fromkeys(skills) if s and not s.startswith("##")]
         
         logger.info(f"NER extracted {len(skills)} skills, {len(entities_out)} total entities")
         return skills, entities_out

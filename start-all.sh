@@ -35,7 +35,9 @@ echo "    Models: all-MiniLM-L6-v2 + yashpwr/resume-ner-bert-v2"
 echo "    (Lần đầu tải model ~500MB — có thể mất vài phút)"
 echo ""
 cd "$SIDECAR_DIR"
-python3 main.py > /tmp/nexcv-sidecar.log 2>&1 &
+# Dùng setsid để tách process khỏi terminal session (tránh bị kill khi shell exit)
+# HF_HUB_OFFLINE=1: load từ cache local, không cần mạng
+HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 setsid python3 main.py > /tmp/nexcv-sidecar.log 2>&1 &
 SIDECAR_PID=$!
 
 # Chờ sidecar sẵn sàng (timeout 120s vì cần download model)
