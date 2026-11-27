@@ -183,24 +183,25 @@ def compute_semantic_score(cv_text: str, jd_text: Optional[str]) -> tuple[float,
 
     try:
         if jd_text and len(jd_text.strip()) > 20:
-            # Có JD → tính similarity CV vs JD
+            # Có JD → tính similarity CV vs JD (chuẩn nhất)
             embeddings = embedding_model.encode([cv_text[:2000], jd_text[:2000]])
             score = cosine_similarity_manual(embeddings[0].tolist(), embeddings[1].tolist())
+            return max(0.0, min(1.0, score)), "sentence-transformers/all-MiniLM-L6-v2"
         else:
-            # Không có JD → dùng CV self-coherence (độ nhất quán nội tại)
-            # Chia CV thành 2 nửa và tính similarity giữa chúng
-            mid = len(cv_text) // 2
-            half1 = cv_text[:mid]
-            half2 = cv_text[mid:]
-            if len(half2.strip()) < 20:
-                return 0.6, "all-MiniLM-L6-v2"
-            embeddings = embedding_model.encode([half1[:1500], half2[:1500]])
-            # Self-coherence: thang điểm khác (CV nhất quán → điểm cao hơn)
-            score = cosine_similarity_manual(embeddings[0].tolist(), embeddings[1].tolist())
-            # Normalize lên scale khác vì self-coherence thường cao hơn
-            score = min(score * 0.85 + 0.1, 1.0)
+            # Không có JD → đo tính cohesion nội dung CV với role keywords
+            # Dùng role-agnostic "professional CV" anchor text để so sánh
+            anchor = (
+                "Professional work experience skills education programming "
+                "software development projects achievements certifications "
+                "technical skills communication teamwork"
+            )
+            embeddings = embedding_model.encode([cv_text[:2000], anchor])
+            raw_sim = cosine_similarity_manual(embeddings[0].tolist(), embeddings[1].tolist())
+            # Scale lên: CV chuyên nghiệp thường có sim ~0.25-0.45 với anchor này
+            # Map: 0.2→50, 0.35→70, 0.5→90
+            score = min(raw_sim * 2.0, 1.0)  # scale x2
+            return max(0.3, min(1.0, score)), "sentence-transformers/all-MiniLM-L6-v2"
 
-        return max(0.0, min(1.0, score)), "sentence-transformers/all-MiniLM-L6-v2"
     except Exception as e:
         logger.error(f"Lỗi tính semantic score: {e}")
         return 0.5, "error"

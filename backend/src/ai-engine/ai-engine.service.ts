@@ -270,7 +270,11 @@ export class AiEngineService {
 
     // ── Step 9: HuggingFace Sidecar (optional) ───────────────
     // Gọi Python sidecar async — nếu không chạy sẽ trả null (graceful fallback)
-    const jdForHF = hasJd ? jdText : undefined;
+    // Chỉ truyền jdText cho HF nếu có jobDescription thực sự (không phải chỉ title)
+    const realJdText = [jobDescription, ...(jobRequirements || []), ...(jobTags || [])]
+      .filter(Boolean)
+      .join(' ');
+    const jdForHF = realJdText.trim().length > 50 ? realJdText : undefined;
     const hfAnalysis = await this.huggingFace.analyze(cvText, jdForHF, primaryRole);
 
     // Blend HF score vào overall nếu sidecar available
