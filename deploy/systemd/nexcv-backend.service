@@ -1,0 +1,14 @@
+[Unit]
+Description=NexCV NestJS Backend
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/Williams/Projects/CV_Project/backend
+ExecStart=/usr/bin/node start-local.js
+Restart=no
+StandardOutput=append:/tmp/nexcv-backend-systemd.log
+StandardError=append:/tmp/nexcv-backend-systemd.log
+
+[Install]
+WantedBy=default.target

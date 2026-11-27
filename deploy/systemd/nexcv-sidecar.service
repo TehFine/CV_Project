@@ -1,0 +1,16 @@
+[Unit]
+Description=NexCV AI Sidecar
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/Williams/Projects/CV_Project/ai-sidecar
+ExecStart=/usr/bin/python3 main.py
+Restart=no
+Environment="HF_HUB_OFFLINE=1"
+Environment="TRANSFORMERS_OFFLINE=1"
+StandardOutput=append:/tmp/nexcv-sidecar-systemd.log
+StandardError=append:/tmp/nexcv-sidecar-systemd.log
+
+[Install]
+WantedBy=default.target
