@@ -174,10 +174,43 @@ export class CvScoringService {
     // 2. Remove Unicode replacement characters (common in broken font encoding)
     cleaned = cleaned.replace(/\uFFFD/g, '');
 
-    // 3. Collapse multiple spaces and trim
+    // 3. Collapse spaced-letter headings produced by decorative PDF fonts.
+    //    Pattern: single uppercase/lowercase letters (or short segments) separated
+    //    by single spaces — e.g. "R E A C T  N A T I V E" → "REACT NATIVE"
+    //    Strategy: on each line, if >60% of tokens are single characters,
+    //    treat the whole line as spaced-out text and collapse it.
+    cleaned = cleaned
+      .split('\n')
+      .map((line) => {
+        const trimmed = line.trim();
+        if (trimmed.length === 0) return line;
+        const tokens = trimmed.split(/\s+/);
+        const singleCharCount = tokens.filter((t) => t.length <= 2).length;
+        // Heuristic: ≥55% single/double-char tokens → spaced heading
+        if (tokens.length >= 4 && singleCharCount / tokens.length >= 0.55) {
+          // Collapse by removing spaces between single chars but keep word breaks
+          // Group consecutive single-char tokens, merge them, leave longer tokens
+          const groups: string[] = [];
+          let buffer: string[] = [];
+          for (const tok of tokens) {
+            if (tok.length <= 2) {
+              buffer.push(tok);
+            } else {
+              if (buffer.length) { groups.push(buffer.join('')); buffer = []; }
+              groups.push(tok);
+            }
+          }
+          if (buffer.length) groups.push(buffer.join(''));
+          return groups.join(' ');
+        }
+        return line;
+      })
+      .join('\n');
+
+    // 4. Collapse multiple spaces and trim
     cleaned = cleaned.replace(/\s+/g, ' ').trim();
 
-    // 4. Fix line breaks - ensure proper line separation
+    // 5. Fix line breaks - ensure proper line separation
     cleaned = cleaned.replace(/\n{3,}/g, '\n\n');
 
     return cleaned;
@@ -872,16 +905,47 @@ Trả về JSON theo định dạng chính xác sau (vui lòng phản hồi bằ
 
     const cvText = await this.parsePdf(pdfBuffer);
 
+    // ── Auto-detect target position from CV if not explicitly provided ───
+    // When no specific job is selected, extract the applicant's target role
+    // from the CV title/headline (first 300 chars usually contains it).
+    let resolvedPosition = targetPosition;
+    if (!jobContext && targetPosition === 'Vị trí ứng tuyển chung') {
+      const cvHead = cvText.slice(0, 400).toLowerCase();
+      // Look for "REACT NATIVE DEVELOPER", "FRONTEND DEVELOPER", etc. in CV header
+      const positionPatterns: Array<[RegExp, string]> = [
+        [/react\s*native\s+developer/i,       'React Native Developer'],
+        [/mobile\s+developer/i,                'Mobile Developer'],
+        [/flutter\s+developer/i,               'Flutter Developer'],
+        [/frontend\s+developer/i,              'Frontend Developer'],
+        [/backend\s+developer/i,               'Backend Developer'],
+        [/fullstack\s+developer/i,             'Fullstack Developer'],
+        [/full.stack\s+developer/i,            'Fullstack Developer'],
+        [/data\s+scientist/i,                  'Data Scientist'],
+        [/machine\s+learning/i,                'Machine Learning Engineer'],
+        [/devops\s+engineer/i,                 'DevOps Engineer'],
+        [/ui\/ux\s+designer/i,                 'UI/UX Designer'],
+        [/software\s+engineer/i,               'Software Engineer'],
+        [/\b(intern|fresher|junior|senior)\b.*developer/i, 'Developer'],
+      ];
+      for (const [pattern, label] of positionPatterns) {
+        if (pattern.test(cvHead)) {
+          resolvedPosition = label;
+          this.logger.log(`Auto-detected CV position: "${label}" from CV header`);
+          break;
+        }
+      }
+    }
+
     // ── AI Engine Local (không cần API key) ─────────────────────
     this.logger.log('Phân tích CV với AI Engine local (candidate)', {
       action: 'score_candidate_cv',
-      targetPosition,
+      targetPosition: resolvedPosition,
     });
 
     try {
       const aiResult = await this.aiEngine.analyzeCV({
         cvText,
-        jobTitle: jobContext?.title ?? targetPosition,
+        jobTitle: jobContext?.title ?? resolvedPosition,
         jobDescription: jobContext?.description,
         jobRequirements: jobContext?.requirements || [],
         jobTags: jobContext?.tags || [],

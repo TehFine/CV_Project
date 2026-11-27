@@ -233,7 +233,8 @@ export class AiEngineService {
     });
 
     // Blend KB overall with TF-IDF similarity for final score
-    // 70% KB (holistic analysis) + 20% TF-IDF (JD fit) + 10% BM25 (ATS)
+    // With JD:    70% KB + 20% TF-IDF + 10% BM25
+    // Without JD: 80% KB + 20% training-sample estimate (if available)
     const hasJd = jdText.trim().length > 20;
     let overall: number;
     if (hasJd) {
@@ -243,7 +244,13 @@ export class AiEngineService {
         bm25Result.coverageScore * 0.1,
       );
     } else {
-      overall = kbResult.overallScore;
+      // Blend with KNN training estimate when available
+      const trainingEst = knnWithHint.trainingEstimate;
+      if (trainingEst !== null && trainingEst !== undefined) {
+        overall = Math.round(kbResult.overallScore * 0.8 + trainingEst * 0.2);
+      } else {
+        overall = kbResult.overallScore;
+      }
     }
     overall = Math.min(100, Math.max(0, overall));
 

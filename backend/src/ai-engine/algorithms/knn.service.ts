@@ -22,11 +22,14 @@ import {
   normalizeForMatching,
   SKILL_ALT_FORMS,
 } from '../../cv-scoring/constants/knowledge-base';
+import { findNearestSamples, estimateScoreFromSamples } from '../../cv-scoring/constants/cv-training-samples';
 
 export interface KnnResult {
   recommendedRoles: string[];        // e.g. ["Backend Developer", "DevOps Engineer"]
   roleScores: { role: string; score: number; label: string }[];
   primaryRole: string;               // internal role key (e.g. "backend")
+  trainingEstimate?: number | null;  // score estimated from labeled training samples
+  nearestSamples?: string[];         // profile descriptions of nearest samples
 }
 
 /** Map internal role key → human-readable display name */
@@ -131,10 +134,21 @@ export class KnnService {
     const topK = scored.slice(0, k);
     const primaryRole = topK[0]?.role ?? 'backend';
 
+    // ── Training-data augmentation ────────────────────────────────
+    // Extract keywords from CV text for Jaccard matching against labeled samples
+    const cvKeywords = normalizeText(cvText)
+      .split(/\s+/)
+      .filter((w) => w.length >= 3);
+    const trainingEstimate = estimateScoreFromSamples(cvKeywords, primaryRole, 3);
+    const nearestSamples = findNearestSamples(cvKeywords, primaryRole, 2)
+      .map((s) => s.profileDescription);
+
     return {
       recommendedRoles: topK.map((s) => s.label),
       roleScores: topK,
       primaryRole,
+      trainingEstimate,
+      nearestSamples,
     };
   }
 

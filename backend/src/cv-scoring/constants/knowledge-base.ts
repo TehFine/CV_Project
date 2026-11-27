@@ -486,7 +486,14 @@ export const ROLE_MAPPING: Record<string, string | string[]> = {
   android: 'mobile',
   ios: 'mobile',
   flutter: 'mobile',
+  dart: 'mobile',
   'react native': 'mobile',
+  'react native developer': 'mobile',
+  'rn developer': 'mobile',
+  'mobile developer': 'mobile',
+  'mobile engineer': 'mobile',
+  'cross-platform': 'mobile',
+  'cross platform': 'mobile',
   devops: 'devops',
   cloud: 'devops',
   aws: 'devops',
@@ -570,6 +577,7 @@ export const SKILL_WEIGHTS: Record<string, Record<string, number>> = {
     kafka: 2,
   },
   mobile: {
+    // Core — position-defining skills
     flutter: 3,
     'react native': 3,
     swift: 3,
@@ -578,8 +586,33 @@ export const SKILL_WEIGHTS: Record<string, Record<string, number>> = {
     ios: 2,
     android: 2,
     firebase: 2,
+    // State management
     bloc: 2,
     provider: 2,
+    riverpod: 2,
+    getx: 2,
+    redux: 2,
+    'react navigation': 2,
+    // Networking / API
+    dio: 2,
+    retrofit: 2,
+    'rest api': 2,
+    // Storage
+    sqlite: 2,
+    hive: 1,
+    realm: 1,
+    'async storage': 2,
+    // Mobile tooling
+    expo: 2,
+    xcode: 1,
+    'android studio': 2,
+    'google play': 1,
+    'app store': 1,
+    'push notification': 1,
+    // Cross-platform signals
+    'cross-platform': 2,
+    'mobile app': 2,
+    'mobile development': 2,
   },
   devops: {
     docker: 3,
