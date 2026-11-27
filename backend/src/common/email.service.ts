@@ -14,8 +14,14 @@ export class EmailService {
 
   private initTransporter() {
     const host = this.configService.get<string>('SMTP_HOST');
-    if (!host) {
-      this.logger.warn('SMTP not configured — email sending is disabled');
+    const user = this.configService.get<string>('SMTP_USER');
+    const pass = this.configService.get<string>('SMTP_PASS');
+
+    // Email disabled: either no host or no credentials configured
+    if (!host || !user || !pass) {
+      this.logger.warn(
+        'SMTP not configured (missing SMTP_HOST / SMTP_USER / SMTP_PASS) — email sending is disabled.',
+      );
       return;
     }
 
@@ -57,8 +63,12 @@ export class EmailService {
     userName: string,
   ): Promise<void> {
     if (!this.transporter) {
-      this.logger.warn('Cannot send email — SMTP not configured', {
-        email: to,
+      this.logger.warn(
+        '[DEV MODE] Email disabled — password reset link logged below instead.',
+        { email: to, action: 'send_reset_email' },
+      );
+      // In dev, print the token to the console so manual testing is still possible
+      this.logger.log(`[DEV] Reset token for ${to}: ${resetToken}`, {
         action: 'send_reset_email',
       });
       return;
