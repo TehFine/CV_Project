@@ -208,20 +208,33 @@ def compute_semantic_score(cv_text: str, jd_text: Optional[str]) -> tuple[float,
 
 
 def extract_skills_ner(cv_text: str) -> tuple[list[str], list[dict]]:
-    """Trích xuất skills từ CV text bằng NER model."""
+    """Trích xuất skills từ CV text bằng NER model.
+    
+    Xử lý 2 đoạn: đầu CV (tên, summary, skills) + phần skills/projects
+    để tăng coverage. Post-process long entity strings bằng delimiter split.
+    """
     if ner_pipeline is None:
         return [], []
 
     try:
-        # NER model có context limit, lấy 512 tokens đầu tiên
-        text_chunk = cv_text[:1500]
-        raw_entities = ner_pipeline(text_chunk)
+        # Lấy 2 chunk: đầu CV (summary + skills) và phần giữa (projects + experience)
+        chunk1 = cv_text[:1500]
+        chunk2 = cv_text[1500:3000] if len(cv_text) > 1500 else ""
+        
+        chunks_to_process = [chunk1] + ([chunk2] if chunk2.strip() else [])
+        
+        all_raw_entities = []
+        for chunk in chunks_to_process:
+            chunk_ents = ner_pipeline(chunk)
+            all_raw_entities.extend(chunk_ents)
 
         skills = []
         entities_out = []
 
-        for ent in raw_entities:
+        for ent in all_raw_entities:
             word = ent["word"].strip().lower()
+            # Làm sạch artifact từ tokenizer BERT (##subword)
+            word = word.replace(" ##", "").replace("##", "")
             group = ent.get("entity_group", ent.get("entity", ""))
             score = float(ent["score"])
 
@@ -236,9 +249,22 @@ def extract_skills_ner(cv_text: str) -> tuple[list[str], list[dict]]:
 
             # Chỉ lấy entities liên quan đến skills/designation
             if any(tag in group.upper() for tag in ["SKILL", "DESIG", "TECH", "TOOL"]):
-                if len(word) >= 2 and word not in skills:
+                # Post-process: nếu entity dài và chứa delimiter → split thành sub-skills
+                if len(word) > 20 and any(d in word for d in [",", "|", "/", "•", "·", " and "]):
+                    delimiters = [",", "|", "/", "•", "·", " and "]
+                    sub_text = word
+                    for d in delimiters:
+                        sub_text = sub_text.replace(d, "|||")
+                    sub_skills = [s.strip() for s in sub_text.split("|||") if 2 <= len(s.strip()) <= 30]
+                    for sub in sub_skills:
+                        if sub and sub not in skills:
+                            skills.append(sub)
+                elif len(word) >= 2 and word not in skills:
                     skills.append(word)
 
+        # Dedup và clean
+        skills = [s for s in skills if s and not s.startswith("##")]
+        
         logger.info(f"NER extracted {len(skills)} skills, {len(entities_out)} total entities")
         return skills, entities_out
 
