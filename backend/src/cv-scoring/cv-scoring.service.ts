@@ -264,8 +264,9 @@ export class CvScoringService {
           const str = item.str || '';
 
           if (lastY !== null && Math.abs(y - lastY) > Y_TOLERANCE) {
-            // Y changed significantly → new line
-            lineParts.push(currentLine.join(' ').replace(/\s+/g, ' ').trim());
+            // Y changed significantly → new line; collapse spaced-letter heading
+            const lineStr = currentLine.join(' ').replace(/\s+/g, ' ').trim();
+            lineParts.push(this.collapseSpacedLetters(lineStr));
             currentLine = [];
           }
 
@@ -275,7 +276,8 @@ export class CvScoringService {
 
         // Don't forget the last line
         if (currentLine.length > 0) {
-          lineParts.push(currentLine.join(' ').replace(/\s+/g, ' ').trim());
+          const lineStr = currentLine.join(' ').replace(/\s+/g, ' ').trim();
+          lineParts.push(this.collapseSpacedLetters(lineStr));
         }
 
         const pageText = lineParts.join('\n');
@@ -384,25 +386,44 @@ export class CvScoringService {
   private detectRole(cvText: string, jobContext?: JobDocument, targetPosition?: string): string {
     const textToSearch = `${jobContext?.title || ''} ${targetPosition || ''} ${jobContext?.description || ''}`.toLowerCase();
     
-    // First, look for matches in the job context or target position
-    for (const [key, mappedVal] of Object.entries(ROLE_MAPPING)) {
+    // Sort keys by length DESC so more-specific keys ("react native developer") win
+    // over shorter overlapping keys ("react" or "mobile").
+    const sortedKeys = Object.keys(ROLE_MAPPING).sort((a, b) => b.length - a.length);
+
+    // First, look for matches in the job context or target position.
+    for (const key of sortedKeys) {
       if (textToSearch.includes(key)) {
+        const mappedVal = ROLE_MAPPING[key];
         return Array.isArray(mappedVal) ? mappedVal[0] : mappedVal;
       }
     }
 
-    // If not found, scan the CV text
+    // Scan the CV text — try both normal text AND no-space version
+    // (PDF decorative fonts produce "REACTNATIVEDEVELOPER" as one concatenated token)
     const cvLower = cvText.toLowerCase();
+    const cvNoSpace = cvLower.replace(/\s+/g, ''); // "reactnativedeveloper..."
     const roleCounts: Record<string, number> = {};
 
-    for (const [key, mappedVal] of Object.entries(ROLE_MAPPING)) {
+    for (const key of sortedKeys) {
+      const mappedVal = ROLE_MAPPING[key];
       const roles = Array.isArray(mappedVal) ? mappedVal : [mappedVal];
-      // Count frequency of this role term in CV
+      const keyNoSpace = key.replace(/\s+/g, '');
+
+      // Try normal word-boundary match first
       const escapedKey = key.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&');
-      const matches = cvLower.match(new RegExp(`\\b${escapedKey}\\b`, 'gi'));
-      if (matches) {
+      const normalMatches = cvLower.match(new RegExp(`\\b${escapedKey}\\b`, 'gi'));
+      if (normalMatches) {
         for (const role of roles) {
-          roleCounts[role] = (roleCounts[role] || 0) + matches.length;
+          roleCounts[role] = (roleCounts[role] || 0) + normalMatches.length * 2; // weight normal matches higher
+        }
+        continue;
+      }
+
+      // Fallback: check if the no-space key appears in no-space CV text
+      // e.g. "reactnative" found in "reactnativedeveloperintern..."
+      if (keyNoSpace.length >= 6 && cvNoSpace.includes(keyNoSpace)) {
+        for (const role of roles) {
+          roleCounts[role] = (roleCounts[role] || 0) + 1;
         }
       }
     }
@@ -1135,5 +1156,36 @@ Trả về JSON theo định dạng chính xác sau (vui lòng phản hồi bằ
       });
     }
     return !!result;
+  }
+
+  /**
+   * Collapse decorative spaced-letter lines from PDF fonts.
+   * e.g. "R E A C T  N AT I V E  D E V E L O P E R" → "REACT NATIVE DEVELOPER"
+   * Applies per-line BEFORE lines are joined, so position titles are detectable.
+   */
+  private collapseSpacedLetters(line: string): string {
+    if (!line || line.length === 0) return line;
+    const tokens = line.trim().split(/\s+/);
+    if (tokens.length < 4) return line;
+    // Count tokens that are 1-2 chars (single letters or 2-char combos like "AT", "NG")
+    const shortCount = tokens.filter((t) => t.length <= 2).length;
+    if (shortCount / tokens.length < 0.55) return line;
+    // Group consecutive short tokens (single chars) into words;
+    // longer tokens act as word boundaries
+    const groups: string[] = [];
+    let buffer: string[] = [];
+    for (const tok of tokens) {
+      if (tok.length <= 2) {
+        buffer.push(tok);
+      } else {
+        if (buffer.length > 0) {
+          groups.push(buffer.join(''));
+          buffer = [];
+        }
+        groups.push(tok);
+      }
+    }
+    if (buffer.length > 0) groups.push(buffer.join(''));
+    return groups.join(' ');
   }
 }

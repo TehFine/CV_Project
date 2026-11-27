@@ -163,15 +163,35 @@ export class KnnService {
   ): string {
     const contextText = `${jobTitle || ''} ${jobDescription || ''}`.toLowerCase();
 
-    // 1. Try to match from job context first
-    for (const [key, mappedVal] of Object.entries(ROLE_MAPPING)) {
+    // 1. Try to match from job context first — sort by length DESC to prefer
+    //    longer/more-specific keys ("react native developer" > "react native" > "react")
+    const sortedMappingKeys = Object.keys(ROLE_MAPPING).sort((a, b) => b.length - a.length);
+    for (const key of sortedMappingKeys) {
       if (contextText.includes(key)) {
+        const mappedVal = ROLE_MAPPING[key];
         const val = Array.isArray(mappedVal) ? mappedVal[0] : mappedVal;
         if (ROLE_KNOWLEDGE_BASE[val]) return val;
       }
     }
 
-    // 2. Fall back to CV-based KNN
+    // 2. Try to match from CV text directly — also check no-space version
+    //    to handle decorative PDF fonts like "REACTNATIVEDEVELOPER" (all concatenated)
+    const cvLower = cvText.toLowerCase();
+    const cvNoSpace = cvLower.replace(/\s+/g, '');
+    for (const key of sortedMappingKeys) {
+      const mappedVal = ROLE_MAPPING[key];
+      const val = Array.isArray(mappedVal) ? mappedVal[0] : mappedVal;
+      if (!ROLE_KNOWLEDGE_BASE[val]) continue;
+
+      // Normal match
+      if (cvLower.includes(key)) return val;
+
+      // No-space fallback (PDF title bug)
+      const keyNoSpace = key.replace(/\s+/g, '');
+      if (keyNoSpace.length >= 6 && cvNoSpace.includes(keyNoSpace)) return val;
+    }
+
+    // 3. Fall back to CV-based KNN
     const result = this.findNearestRoles(cvText, 1);
     return result.primaryRole;
   }
