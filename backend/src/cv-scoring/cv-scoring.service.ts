@@ -515,7 +515,7 @@ export class CvScoringService {
         finalResult.id = saved._id.toString();
       }
 
-      return { score: finalScore, review: aiResult.review, ...finalResult };
+      return { score: finalScore, ...finalResult };
     } catch (err) {
       if ((err as Error).message && !(err as Error).message.includes('AI Engine')) {
         // Re-throw business errors (e.g. invalid CV)
