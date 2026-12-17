@@ -1,114 +1,91 @@
-#!/bin/bash
-# ============================================================
-# NexCV — Khởi động toàn bộ hệ thống
-# ============================================================
-# Chạy: bash start-all.sh
-# Dừng: Ctrl+C (tắt tất cả tiến trình)
-# ============================================================
+#!/usr/bin/env bash
+# Local demo only. Its MongoDB and seed data are disposable.
+set -euo pipefail
+cd "$(dirname "$0")"
+root=$PWD
+backend_port=${PORT:-3000}
+frontend_port=${NEXCV_WEB_PORT:-5173}
+sidecar_port=${AI_SIDECAR_PORT:-8001}
+mongo_port=${NEXCV_MONGO_PORT:-27017}
+export PORT=$backend_port AI_SIDECAR_PORT=$sidecar_port NEXCV_MONGO_PORT=$mongo_port
+export VITE_API_URL="http://127.0.0.1:$backend_port/api" VITE_SOCKET_URL="http://127.0.0.1:$backend_port"
+export AI_SIDECAR_URL="http://127.0.0.1:$sidecar_port"
+export CORS_ORIGIN="${CORS_ORIGIN:-http://localhost:$frontend_port,http://127.0.0.1:$frontend_port}"
+export VITE_USE_MOCK=false
+logs=$(mktemp -d /tmp/nexcv.XXXXXXXX)
+echo "Nhật ký được ghi trong $logs"
+echo "Chế độ demo dùng MongoDB tạm. Dữ liệu sẽ mất khi dừng."
+for tool in node npm curl setsid; do
+  command -v "$tool" >/dev/null || { echo "Cần cài $tool"; exit 1; }
+done
+command -v antiword >/dev/null || echo 'Thiếu Antiword. Hãy dùng PDF hoặc DOCX.'
+[[ -x backend/node_modules/.bin/nest && -x frontend/node_modules/.bin/vite ]] ||
+  { echo 'Chạy npm ci trong backend và frontend trước.'; exit 1; }
 
-set -e
-REPO_ROOT="$(cd "$(dirname "$0")" && pwd)"
-BACKEND_DIR="$REPO_ROOT/backend"
-FRONTEND_DIR="$REPO_ROOT/frontend"
-SIDECAR_DIR="$REPO_ROOT/ai-sidecar"
-
-echo ""
-echo "╔══════════════════════════════════════════════╗"
-echo "║          NexCV — AI-Powered CV Platform       ║"
-echo "║  Backend :3000 | Sidecar :8001 | Frontend :5173 ║"
-echo "╚══════════════════════════════════════════════╝"
-echo ""
-
-# ── Hàm dọn dẹp khi thoát ───────────────────────────────
-cleanup() {
-  echo ""
-  echo "🛑 Đang tắt tất cả tiến trình..."
-  kill $SIDECAR_PID $BACKEND_PID $FRONTEND_PID 2>/dev/null || true
-  wait 2>/dev/null
-  echo "✅ Đã tắt."
+check_port() {
+  node -e '
+    const port = Number(process.argv[1]);
+    if (!Number.isInteger(port) || port < 1 || port > 65535) process.exit(1);
+    const server = require("node:net").createServer();
+    server.on("error", () => process.exit(1));
+    server.listen(port,"127.0.0.1", () => server.close());' "$1"
 }
-trap cleanup EXIT INT TERM
-
-# ── 1. Python AI Sidecar ─────────────────────────────────
-echo "🐍 [1/3] Khởi động Python AI Sidecar (port 8001)..."
-echo "    Models: all-MiniLM-L6-v2 + yashpwr/resume-ner-bert-v2"
-echo "    (Lần đầu tải model ~500MB — có thể mất vài phút)"
-echo ""
-cd "$SIDECAR_DIR"
-# Dùng setsid để tách process khỏi terminal session (tránh bị kill khi shell exit)
-# HF_HUB_OFFLINE=1: load từ cache local, không cần mạng
-HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 setsid python3 main.py > /tmp/nexcv-sidecar.log 2>&1 &
-SIDECAR_PID=$!
-
-# Chờ sidecar sẵn sàng (timeout 120s vì cần download model)
-echo "    ⏳ Chờ sidecar tải models..."
-SIDECAR_READY=false
-for i in $(seq 1 120); do
-  sleep 1
-  if curl -sf http://localhost:8001/health > /dev/null 2>&1; then
-    SIDECAR_READY=true
-    echo "    ✅ AI Sidecar sẵn sàng (sau ${i}s)"
-    break
-  fi
-  if ! kill -0 $SIDECAR_PID 2>/dev/null; then
-    echo "    ❌ Sidecar bị crash! Xem log: /tmp/nexcv-sidecar.log"
-    break
-  fi
+wait_http() {
+  local pid=$1 url=$2 timeout=$3 i
+  for ((i=0; i<timeout; i++)); do
+    kill -0 "$pid" 2>/dev/null || return 1
+    if curl -fs --max-time 2 "$url" >/dev/null; then return 0; fi
+    sleep 1
+  done
+  return 1
+}
+for port in "$backend_port" "$frontend_port" "$mongo_port"; do
+  check_port "$port" || { echo "Cổng $port không khả dụng"; exit 1; }
 done
 
-if [ "$SIDECAR_READY" = false ]; then
-  echo ""
-  echo "    ⚠️  Sidecar không sẵn sàng sau 120s — tiếp tục không có HuggingFace."
-  echo "    Backend vẫn hoạt động với TF-IDF + KNN + BM25 + Expert System."
-  echo "    Log sidecar: /tmp/nexcv-sidecar.log"
+children=()
+stop_demo() {
+  trap - EXIT INT TERM
+  for pid in "${children[@]}"; do
+    kill -TERM -- "-$pid" 2>/dev/null || true
+  done
+  wait || true
+}
+trap stop_demo EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+if [[ ${AI_SIDECAR_ENABLED:-true} != false ]] && check_port "$sidecar_port"; then
+  setsid bash ai-sidecar/start.sh >"$logs/ai.log" 2>&1 &
+  ai_pid=$!
+  children+=("$ai_pid")
+  if wait_http "$ai_pid" "$AI_SIDECAR_URL/health" 90; then
+    echo "AI $AI_SIDECAR_URL/health"
+    curl -fs --max-time 3 "$AI_SIDECAR_URL/health" || true
+    echo
+  else
+    export AI_SIDECAR_ENABLED=false
+  fi
+else
+  export AI_SIDECAR_ENABLED=false
+fi
+if [[ ${AI_SIDECAR_ENABLED:-true} == false ]]; then
+  echo 'AI Sidecar tắt hoặc cổng không khả dụng. Chỉ dùng bộ tính điểm NestJS.'
 fi
 
-# ── 2. NestJS Backend ─────────────────────────────────────
-echo ""
-echo "🏗️  [2/3] Khởi động NestJS Backend (port 3000)..."
-cd "$BACKEND_DIR"
-node start-local.js > /tmp/nexcv-backend.log 2>&1 &
-BACKEND_PID=$!
-
-# Chờ backend sẵn sàng
-echo "    ⏳ Chờ NestJS khởi động..."
-for i in $(seq 1 60); do
-  sleep 1
-  if curl -sf http://localhost:3000/api > /dev/null 2>&1; then
-    echo "    ✅ Backend sẵn sàng (sau ${i}s)"
-    break
-  fi
-done
-
-# ── 3. Frontend ───────────────────────────────────────────
-echo ""
-echo "🌐 [3/3] Khởi động Frontend (port 5173)..."
-cd "$FRONTEND_DIR"
-npm run dev > /tmp/nexcv-frontend.log 2>&1 &
-FRONTEND_PID=$!
-sleep 3
-
-# ── Trạng thái ────────────────────────────────────────────
-echo ""
-echo "════════════════════════════════════════════════"
-echo "✅ Tất cả dịch vụ đã chạy!"
-echo ""
-echo "   Frontend  → http://localhost:5173"
-echo "   Backend   → http://localhost:3000/api"
-echo "   AI Sidecar→ http://localhost:8001/health"
-echo ""
-echo "   Demo accounts:"
-echo "   👤 demo@nexcv.vn / demo123       (ứng viên)"
-echo "   🏢 employer@nexcv.vn / demo123   (nhà tuyển dụng)"
-echo "   ⚙️  admin@nexcv.vn / admin123     (admin)"
-echo ""
-echo "   Logs:"
-echo "   tail -f /tmp/nexcv-sidecar.log   (AI Sidecar)"
-echo "   tail -f /tmp/nexcv-backend.log   (NestJS)"
-echo "   tail -f /tmp/nexcv-frontend.log  (Vite)"
-echo ""
-echo "   Nhấn Ctrl+C để tắt tất cả"
-echo "════════════════════════════════════════════════"
-
-# Giữ script chạy
-wait
+cd "$root/backend"
+setsid node start-local.js >"$logs/backend.log" 2>&1 &
+backend_pid=$!
+children+=("$backend_pid")
+wait_http "$backend_pid" "http://127.0.0.1:$backend_port/api" 120 ||
+  { echo "MongoDB hoặc backend không sẵn sàng. Xem $logs/backend.log"; exit 1; }
+echo "Backend $VITE_API_URL"
+cd "$root/frontend"
+setsid node_modules/.bin/vite --host 127.0.0.1 --port "$frontend_port" --strictPort >"$logs/frontend.log" 2>&1 &
+web_pid=$!
+children+=("$web_pid")
+wait_http "$web_pid" "http://127.0.0.1:$frontend_port/" 30 ||
+  { echo "Frontend không sẵn sàng. Xem $logs/frontend.log"; exit 1; }
+echo "Frontend http://127.0.0.1:$frontend_port"
+echo 'Nhấn Ctrl+C để dừng demo.'
+wait -n "$backend_pid" "$web_pid"

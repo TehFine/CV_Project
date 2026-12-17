@@ -29,8 +29,8 @@ export const employerService = {
       salaryMin: data.salary_min ? Number(data.salary_min) : undefined,
       salaryMax: data.salary_max ? Number(data.salary_max) : undefined,
       tags: data.required_skills || [],
-      requirements: data.requirements ? data.requirements.split('\\n').filter(Boolean) : [],
-      benefits: data.benefits ? data.benefits.split('\\n').filter(Boolean) : [],
+      requirements: data.requirements ? data.requirements.split('\n').filter(Boolean) : [],
+      benefits: data.benefits ? data.benefits.split('\n').filter(Boolean) : [],
       deadline: data.expired_at || undefined,
       status: data.status || 'draft',
     };
@@ -50,8 +50,8 @@ export const employerService = {
       salary_min: job.salaryMin || 0,
       salary_max: job.salaryMax || 0,
       required_skills: job.tags || [],
-      requirements: Array.isArray(job.requirements) ? job.requirements.join('\\n') : (job.requirements || ''),
-      benefits: Array.isArray(job.benefits) ? job.benefits.join('\\n') : (job.benefits || ''),
+      requirements: Array.isArray(job.requirements) ? job.requirements.join('\n') : (job.requirements || ''),
+      benefits: Array.isArray(job.benefits) ? job.benefits.join('\n') : (job.benefits || ''),
       status: job.status || 'active',
       expired_at: job.deadline ? new Date(job.deadline).toISOString() : '',
       view_count: job.views || 0,
@@ -74,7 +74,7 @@ export const employerService = {
   },
 
   async updateJobStatus(id, status) {
-    return this.updateJob(id, { status });
+    return api.patch(`/jobs/${id}`, { status });
   },
 
   // ── Applications ──

@@ -1,14 +1,21 @@
 [Unit]
-Description=NexCV NestJS Backend
+Description=NexCV NestJS demo with temporary MongoDB
 After=network.target
+
+StartLimitIntervalSec=120
+StartLimitBurst=3
 
 [Service]
 Type=simple
-WorkingDirectory=/home/Williams/Projects/CV_Project/backend
+WorkingDirectory=%h/Projects/CV_Project/backend
+Environment=PORT=3000
+Environment=AI_SIDECAR_URL=http://127.0.0.1:8001
+Environment=CORS_ORIGIN=http://localhost:5173,http://127.0.0.1:5173
 ExecStart=/usr/bin/node start-local.js
-Restart=no
-StandardOutput=append:/tmp/nexcv-backend-systemd.log
-StandardError=append:/tmp/nexcv-backend-systemd.log
+Restart=on-failure
+RestartSec=5
+KillMode=mixed
+TimeoutStopSec=30
 
 [Install]
 WantedBy=default.target

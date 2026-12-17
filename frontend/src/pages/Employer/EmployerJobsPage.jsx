@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react'
+import { useCallback, useState, useEffect, useRef } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { MapPin, Briefcase, BarChart3, DollarSign, Edit3, Users, CheckCircle2, PauseCircle, Trash2, Inbox, MoreHorizontal, Plus } from 'lucide-react'
 import EmptyState from '@/components/ui/EmptyState'
@@ -181,15 +181,15 @@ export default function EmployerJobsPage() {
   const [loading, setLoading] = useState(true)
   const [filterStatus, setFilterStatus] = useState('all')
 
-  const loadJobs = async () => {
+  const loadJobs = useCallback(async () => {
     setLoading(true)
     const params = filterStatus !== 'all' ? { status: filterStatus } : {}
     const res = await employerService.getMyJobs(params)
     setJobs(res.data)
     setLoading(false)
-  }
+  }, [filterStatus])
 
-  useEffect(() => { loadJobs() }, [filterStatus])
+  useEffect(() => { loadJobs() }, [loadJobs])
 
   const handleDelete = async (id) => {
     await employerService.deleteJob(id)

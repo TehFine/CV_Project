@@ -1,0 +1,5 @@
+# Use uv pip install --torch-backend cpu -r requirements.txt on Linux.
+torch==2.15.0
+transformers==5.24.1
+peft==0.21.3
+accelerate==1.16.0

@@ -1,4 +1,6 @@
-import { useState, useEffect } from 'react'
+import { scoreColor } from '@/lib/scoring'
+import ScoreExplanation from '@/components/ScoreExplanation'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { adminService } from '../../services/adminService'
 import { 
   FileText, Search, Trash2, 
@@ -16,6 +18,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 // API base URL for debugging display
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000/api'
 
+const PAGE_SIZE = 20
 const GRADE_CONFIG = {
   A: { color: 'text-emerald-600', bg: 'bg-emerald-50', border: 'border-emerald-200' },
   B: { color: 'text-blue-600', bg: 'bg-blue-50', border: 'border-blue-200' },
@@ -33,47 +36,61 @@ export default function AdminCVScoresPage() {
   const [detailScore, setDetailScore] = useState(null)
   const [showDetailDialog, setShowDetailDialog] = useState(false)
 
-  const fetchScores = async (keyword, grade) => {
+  const [query, setQuery] = useState('')
+  const [page, setPage] = useState(1)
+  const [total, setTotal] = useState(0)
+  const [average, setAverage] = useState(null)
+  const sequence = useRef(0)
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE))
+  const fetchScores = useCallback(async () => {
+    const requestId = ++sequence.current
     setLoading(true)
     setFetchError(null)
     try {
-      const params = {}
-      if (keyword || search) params.keyword = keyword || search
-      if ((grade || activeGrade) !== 'all') params.grade = grade || activeGrade
+      const params = { page, limit: PAGE_SIZE }
+      if (query) params.keyword = query
+      if (activeGrade !== 'all') params.grade = activeGrade
       const res = await adminService.getCVScores(params)
-      setScores(res.data)
+      if (requestId !== sequence.current) return
+      setTotal(res.total)
+      setAverage(res.average)
+      const last = Math.max(1, Math.ceil(res.total / PAGE_SIZE))
+      if (page > last) setPage(last)
+      else setScores(res.data)
     } catch (err) {
+      if (requestId !== sequence.current) return
+      setTotal(0)
+      setAverage(null)
       console.error('Lỗi tải lịch sử chấm CV:', err)
       const message = err?.message || 'Không thể kết nối đến máy chủ'
       setFetchError(message)
       setScores([])
     } finally {
-      setLoading(false)
+      if (requestId === sequence.current) setLoading(false)
     }
+  }, [query, activeGrade, page])
+  const submitSearch = () => {
+    if (search.trim() === query && page === 1) return fetchScores()
+    setPage(1)
+    setQuery(search.trim())
   }
 
   useEffect(() => {
     fetchScores()
-  }, [activeGrade])
+  }, [fetchScores])
 
   // Realtime sync: refetch when dashboard data changes (new CV scores, etc.)
   useEffect(() => {
     connectSocket()
-    const cleanup = onDashboardUpdateNeeded(() => fetchScores(search, activeGrade))
+    const cleanup = onDashboardUpdateNeeded(fetchScores)
     return cleanup
-  }, [search, activeGrade])
-
-  // Compute average score from the loaded scores
-  const filteredScores = scores.filter(s => s.overall != null)
-  const avgScore = filteredScores.length > 0
-    ? (filteredScores.reduce((sum, s) => sum + Number(s.overall), 0) / filteredScores.length).toFixed(1)
-    : '—'
+  }, [fetchScores])
 
   const handleDelete = async (id) => {
     if (!confirm('Bạn có chắc muốn xóa lịch sử chấm điểm này?')) return
     try {
       await adminService.deleteCVScore(id)
-      setScores(scores.filter(s => s.id !== id))
+      await fetchScores()
     } catch (err) {
       console.error('Lỗi xóa điểm CV:', err)
       alert('Không thể xóa điểm CV. Vui lòng thử lại sau.')
@@ -88,11 +105,11 @@ export default function AdminCVScoresPage() {
           <h1 className="text-2xl md:text-3xl font-black text-slate-900 tracking-tight">Lịch sử chấm CV</h1>
           <p className="text-slate-500 mt-1 text-sm">Theo dõi chất lượng CV và hiệu suất của công cụ AI chấm điểm</p>
         </div>
-        <div className="bg-white p-1 rounded-2xl border border-slate-200 flex gap-1 w-full sm:w-auto">
+        <div className="bg-white p-1 rounded-2xl border border-slate-200 flex flex-wrap gap-1 w-full sm:w-auto">
           {['all', 'A', 'B', 'C', 'D'].map(grade => (
             <button
               key={grade}
-              onClick={() => setActiveGrade(grade)}
+              onClick={() => { setPage(1); setActiveGrade(grade) }}
               className={`px-4 py-1.5 rounded-xl text-xs font-bold transition-all ${
                 activeGrade === grade 
                 ? 'bg-[#1549B8] text-white shadow-lg shadow-blue-200' 
@@ -114,20 +131,20 @@ export default function AdminCVScoresPage() {
             </div>
             <input 
               type="text"
-              placeholder="Tìm kiếm ứng viên, email hoặc file..."
+              placeholder="Tìm tên file, vị trí hoặc xếp loại..."
               className="w-full pl-11 pr-4 py-3 bg-white border border-slate-200 rounded-2xl focus:ring-2 focus:ring-blue-500/20 outline-none transition-all text-sm"
               value={search}
               onChange={e => setSearch(e.target.value)}
-              onKeyDown={e => e.key === 'Enter' && fetchScores()}
+              onKeyDown={e => e.key === 'Enter' && submitSearch()}
             />
           </div>
-          <Button onClick={fetchScores} className="rounded-2xl px-8 bg-[#1549B8] hover:bg-[#1e40af] font-bold w-full sm:w-auto">
+          <Button onClick={submitSearch} className="rounded-2xl px-8 bg-[#1549B8] hover:bg-[#1e40af] font-bold w-full sm:w-auto">
             Tìm kiếm
           </Button>
         </div>
         <div className="bg-blue-600 rounded-2xl p-4 text-white shadow-lg shadow-blue-200">
           <div className="text-[10px] font-bold uppercase opacity-80">Điểm trung bình</div>
-          <div className="text-2xl font-black mt-0.5">{avgScore}</div>
+          <div className="text-2xl font-black mt-0.5">{Number.isFinite(average) ? average.toFixed(1) : '—'}</div>
         </div>
       </div>
 
@@ -207,9 +224,9 @@ export default function AdminCVScoresPage() {
                     </td>
                     <td className="px-6 py-5 text-center">
                       <div className="inline-flex flex-col items-center">
-                        <div className="text-lg font-black text-slate-900 leading-none">{s.overall}</div>
+                        <div className="text-lg font-black text-slate-900 leading-none">{s.overall ?? '—'}</div>
                         <Badge className={`${cfg.bg} ${cfg.color} ${cfg.border} border text-[10px] py-0 px-2 mt-1.5`}>
-                          Hạng {s.grade}
+                          Hạng {s.grade || '—'}
                         </Badge>
                       </div>
                     </td>
@@ -218,7 +235,7 @@ export default function AdminCVScoresPage() {
                         {new Date(s.scoredAt).toLocaleDateString('vi-VN')}
                       </div>
                       <div className="text-[11px] text-slate-400 mt-0.5 flex items-center gap-1">
-                        <Clock size={12} /> {s.processingTime} giây
+                        <Clock size={12} /> {s.processingTime != null ? s.processingTime + ' giây' : '—'}
                       </div>
                     </td>
                     <td className="px-6 py-5 text-right">
@@ -298,9 +315,9 @@ export default function AdminCVScoresPage() {
                     <div className="text-xs text-slate-400 truncate">{s.userEmail}</div>
                   </div>
                   <div className="text-right">
-                    <div className="text-lg font-black text-slate-900 leading-none">{s.overall}</div>
+                    <div className="text-lg font-black text-slate-900 leading-none">{s.overall ?? '—'}</div>
                     <Badge className={`${cfg.bg} ${cfg.color} ${cfg.border} border text-[10px] py-0 px-2 mt-1`}>
-                      Hạng {s.grade}
+                      Hạng {s.grade || '—'}
                     </Badge>
                   </div>
                 </div>
@@ -310,7 +327,7 @@ export default function AdminCVScoresPage() {
                 </div>
                 <div className="flex items-center justify-between">
                   <div className="text-xs text-slate-400 flex items-center gap-1">
-                    <Clock size={12} /> {new Date(s.scoredAt).toLocaleDateString('vi-VN')} · {s.processingTime}s
+                    <Clock size={12} /> {new Date(s.scoredAt).toLocaleDateString('vi-VN')}{s.processingTime != null && ' · ' + s.processingTime + 's'}
                   </div>
                   <div className="flex gap-1">
                     <div className="relative">
@@ -349,9 +366,19 @@ export default function AdminCVScoresPage() {
         )}
       </div>
 
+      {pages > 1 && (
+        <nav className="mt-5 flex flex-wrap items-center justify-between gap-3 text-sm" aria-label="Phân trang lịch sử chấm CV">
+          <span>Trang {page}/{pages} · {total} kết quả</span>
+          <div className="flex gap-2">
+            <Button variant="outline" disabled={loading || page === 1} onClick={() => setPage(page - 1)}>Trang trước</Button>
+            <Button variant="outline" disabled={loading || page === pages} onClick={() => setPage(page + 1)}>Trang sau</Button>
+          </div>
+        </nav>
+      )}
+
       {/* Score Detail Dialog */}
       <Dialog open={showDetailDialog} onOpenChange={(open) => { if (!open) { setShowDetailDialog(false); setDetailScore(null) } }}>
-        <DialogContent className="sm:max-w-md rounded-3xl">
+        <DialogContent className="sm:max-w-md rounded-3xl max-h-[90dvh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="text-lg font-black">Chi tiết điểm CV</DialogTitle>
           </DialogHeader>
@@ -387,11 +414,12 @@ export default function AdminCVScoresPage() {
               )}
 
               {/* Category Breakdown */}
+              <ScoreExplanation result={detailScore} />
               {detailScore.categories && Object.keys(detailScore.categories).length > 0 && (
                 <div className="space-y-3">
                   <h4 className="font-bold text-sm text-slate-700">Phân tích theo tiêu chí</h4>
                   {Object.entries(detailScore.categories).map(([key, score]) => {
-                    const catColor = score >= 80 ? '#10B981' : score >= 65 ? '#3B82F6' : score >= 50 ? '#F59E0B' : '#EF4444'
+                    const catColor = scoreColor(score)
                     const labels = { skills: 'Kỹ năng', experience: 'Kinh nghiệm', education: 'Học vấn', format: 'Định dạng', keywords: 'Từ khóa' }
                     return (
                       <div key={key}>
@@ -413,7 +441,7 @@ export default function AdminCVScoresPage() {
                 <span className="flex items-center gap-1">
                   <Clock size={12} /> {detailScore.scoredAt ? new Date(detailScore.scoredAt).toLocaleDateString('vi-VN') : '—'}
                 </span>
-                <span>{detailScore.processingTime} giây xử lý</span>
+                {detailScore.processingTime != null && <span>{detailScore.processingTime} giây xử lý</span>}
               </div>
             </div>
           )}

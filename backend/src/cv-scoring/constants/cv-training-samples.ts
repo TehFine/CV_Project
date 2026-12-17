@@ -18,13 +18,19 @@
  * ─────────────────────────────────────────────────────────────────────────────
  */
 
-export type ExperienceLevel = 'Intern' | 'Fresher' | 'Junior' | 'Middle' | 'Senior' | 'Lead';
+export type ExperienceLevel =
+  | 'Intern'
+  | 'Fresher'
+  | 'Junior'
+  | 'Middle'
+  | 'Senior'
+  | 'Lead';
 
 export interface CvTrainingSample {
   id: string;
-  role: string;             // key khớp với ROLE_KNOWLEDGE_BASE
+  role: string; // key khớp với ROLE_KNOWLEDGE_BASE
   level: ExperienceLevel;
-  score: number;            // human-labeled score 0–100
+  score: number; // human-labeled score 0–100
   /** Feature keywords present in this CV (not full text — privacy-safe) */
   keywords: string[];
   /** Signals NOT present (negative features) */
@@ -44,11 +50,24 @@ const MOBILE_SAMPLES: CvTrainingSample[] = [
     level: 'Intern',
     score: 62,
     keywords: [
-      'react native', 'javascript', 'typescript', 'expo', 'react navigation',
-      'api integration', 'git', 'mobile app', 'cross-platform',
+      'react native',
+      'javascript',
+      'typescript',
+      'expo',
+      'react navigation',
+      'api integration',
+      'git',
+      'mobile app',
+      'cross-platform',
     ],
-    missingKeywords: ['redux', 'testing', 'app store', 'performance optimization'],
-    profileDescription: 'React Native intern với kiến thức cơ bản, có dự án thực tế',
+    missingKeywords: [
+      'redux',
+      'testing',
+      'app store',
+      'performance optimization',
+    ],
+    profileDescription:
+      'React Native intern với kiến thức cơ bản, có dự án thực tế',
   },
   {
     id: 'mobile_rn_intern_02',
@@ -56,11 +75,24 @@ const MOBILE_SAMPLES: CvTrainingSample[] = [
     level: 'Intern',
     score: 55,
     keywords: [
-      'react native', 'flutter', 'dart', 'javascript', 'restful api',
-      'firebase', 'github', 'mobile development', 'intern',
+      'react native',
+      'flutter',
+      'dart',
+      'javascript',
+      'restful api',
+      'firebase',
+      'github',
+      'mobile development',
+      'intern',
     ],
-    missingKeywords: ['expo', 'async storage', 'push notification', 'unit test'],
-    profileDescription: 'Mobile intern chuyển từ Flutter sang React Native, CV đề cập cả hai stack',
+    missingKeywords: [
+      'expo',
+      'async storage',
+      'push notification',
+      'unit test',
+    ],
+    profileDescription:
+      'Mobile intern chuyển từ Flutter sang React Native, CV đề cập cả hai stack',
   },
   {
     id: 'mobile_flutter_fresher_01',
@@ -68,11 +100,21 @@ const MOBILE_SAMPLES: CvTrainingSample[] = [
     level: 'Fresher',
     score: 68,
     keywords: [
-      'flutter', 'dart', 'bloc', 'provider', 'firebase', 'rest api',
-      'sqlite', 'dio', 'git', 'android studio', 'mobile app',
+      'flutter',
+      'dart',
+      'bloc',
+      'provider',
+      'firebase',
+      'rest api',
+      'sqlite',
+      'dio',
+      'git',
+      'android studio',
+      'mobile app',
     ],
     missingKeywords: ['ios', 'swift', 'app store'],
-    profileDescription: 'Flutter fresher với kiến thức bloc pattern và firebase',
+    profileDescription:
+      'Flutter fresher với kiến thức bloc pattern và firebase',
   },
   {
     id: 'mobile_rn_junior_01',
@@ -80,11 +122,24 @@ const MOBILE_SAMPLES: CvTrainingSample[] = [
     level: 'Junior',
     score: 75,
     keywords: [
-      'react native', 'expo', 'typescript', 'redux', 'react navigation',
-      'async storage', 'push notification', 'firebase', 'jest', 'git',
+      'react native',
+      'expo',
+      'typescript',
+      'redux',
+      'react navigation',
+      'async storage',
+      'push notification',
+      'firebase',
+      'jest',
+      'git',
     ],
-    missingKeywords: ['native module', 'performance optimization', 'app store deployment'],
-    profileDescription: 'React Native junior 1 năm kinh nghiệm, có app thực tế trên store',
+    missingKeywords: [
+      'native module',
+      'performance optimization',
+      'app store deployment',
+    ],
+    profileDescription:
+      'React Native junior 1 năm kinh nghiệm, có app thực tế trên store',
   },
   {
     id: 'mobile_rn_middle_01',
@@ -92,11 +147,23 @@ const MOBILE_SAMPLES: CvTrainingSample[] = [
     level: 'Middle',
     score: 82,
     keywords: [
-      'react native', 'typescript', 'redux', 'react navigation', 'expo',
-      'native module', 'android', 'ios', 'jest', 'detox', 'firebase',
-      'performance optimization', 'app store', 'google play',
+      'react native',
+      'typescript',
+      'redux',
+      'react navigation',
+      'expo',
+      'native module',
+      'android',
+      'ios',
+      'jest',
+      'detox',
+      'firebase',
+      'performance optimization',
+      'app store',
+      'google play',
     ],
-    profileDescription: 'React Native middle 2–3 năm, đã publish app cả Android & iOS',
+    profileDescription:
+      'React Native middle 2–3 năm, đã publish app cả Android & iOS',
   },
   {
     id: 'mobile_flutter_intern_cross_01',
@@ -104,9 +171,19 @@ const MOBILE_SAMPLES: CvTrainingSample[] = [
     level: 'Intern',
     score: 58,
     keywords: [
-      'flutter', 'dart', 'react', 'next.js', 'typescript', 'restful api',
-      'postgresql', 'supabase', 'git', 'docker', 'intern',
-      'mobile app', 'academic project',
+      'flutter',
+      'dart',
+      'react',
+      'next.js',
+      'typescript',
+      'restful api',
+      'postgresql',
+      'supabase',
+      'git',
+      'docker',
+      'intern',
+      'mobile app',
+      'academic project',
     ],
     missingKeywords: ['react native', 'expo', 'bloc', 'firebase', 'app store'],
     profileDescription:
@@ -133,7 +210,16 @@ const FRONTEND_SAMPLES: CvTrainingSample[] = [
     role: 'frontend',
     level: 'Junior',
     score: 72,
-    keywords: ['react', 'typescript', 'next.js', 'tailwind', 'redux', 'jest', 'git', 'figma'],
+    keywords: [
+      'react',
+      'typescript',
+      'next.js',
+      'tailwind',
+      'redux',
+      'jest',
+      'git',
+      'figma',
+    ],
     profileDescription: 'Frontend junior 1 năm kinh nghiệm React + TypeScript',
   },
   {
@@ -142,8 +228,18 @@ const FRONTEND_SAMPLES: CvTrainingSample[] = [
     level: 'Senior',
     score: 88,
     keywords: [
-      'react', 'vue', 'typescript', 'next.js', 'webpack', 'vite', 'jest',
-      'storybook', 'ci/cd', 'docker', 'performance optimization', 'accessibility',
+      'react',
+      'vue',
+      'typescript',
+      'next.js',
+      'webpack',
+      'vite',
+      'jest',
+      'storybook',
+      'ci/cd',
+      'docker',
+      'performance optimization',
+      'accessibility',
     ],
     profileDescription: 'Frontend senior 5+ năm, multi-framework',
   },
@@ -159,7 +255,14 @@ const BACKEND_SAMPLES: CvTrainingSample[] = [
     role: 'backend',
     level: 'Intern',
     score: 58,
-    keywords: ['node.js', 'javascript', 'express', 'mongodb', 'git', 'rest api'],
+    keywords: [
+      'node.js',
+      'javascript',
+      'express',
+      'mongodb',
+      'git',
+      'rest api',
+    ],
     profileDescription: 'Backend intern Node.js cơ bản',
   },
   {
@@ -167,7 +270,15 @@ const BACKEND_SAMPLES: CvTrainingSample[] = [
     role: 'backend',
     level: 'Junior',
     score: 70,
-    keywords: ['node.js', 'typescript', 'nestjs', 'postgresql', 'docker', 'jwt', 'git'],
+    keywords: [
+      'node.js',
+      'typescript',
+      'nestjs',
+      'postgresql',
+      'docker',
+      'jwt',
+      'git',
+    ],
     profileDescription: 'Backend junior NestJS + PostgreSQL',
   },
   {
@@ -176,8 +287,16 @@ const BACKEND_SAMPLES: CvTrainingSample[] = [
     level: 'Middle',
     score: 80,
     keywords: [
-      'java', 'spring boot', 'microservices', 'postgresql', 'redis',
-      'kafka', 'docker', 'kubernetes', 'jwt', 'ci/cd',
+      'java',
+      'spring boot',
+      'microservices',
+      'postgresql',
+      'redis',
+      'kafka',
+      'docker',
+      'kubernetes',
+      'jwt',
+      'ci/cd',
     ],
     profileDescription: 'Backend middle Java microservices',
   },
@@ -193,7 +312,15 @@ const FULLSTACK_SAMPLES: CvTrainingSample[] = [
     role: 'fullstack',
     level: 'Junior',
     score: 68,
-    keywords: ['react', 'node.js', 'typescript', 'postgresql', 'git', 'docker', 'rest api'],
+    keywords: [
+      'react',
+      'node.js',
+      'typescript',
+      'postgresql',
+      'git',
+      'docker',
+      'rest api',
+    ],
     profileDescription: 'Fullstack junior React + Node.js',
   },
   {
@@ -202,8 +329,17 @@ const FULLSTACK_SAMPLES: CvTrainingSample[] = [
     level: 'Middle',
     score: 78,
     keywords: [
-      'react', 'next.js', 'node.js', 'nestjs', 'typescript', 'postgresql',
-      'mongodb', 'redis', 'docker', 'ci/cd', 'aws',
+      'react',
+      'next.js',
+      'node.js',
+      'nestjs',
+      'typescript',
+      'postgresql',
+      'mongodb',
+      'redis',
+      'docker',
+      'ci/cd',
+      'aws',
     ],
     profileDescription: 'Fullstack middle MERN/PERN stack',
   },

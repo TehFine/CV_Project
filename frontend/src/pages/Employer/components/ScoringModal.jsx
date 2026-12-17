@@ -1,3 +1,6 @@
+import useCvUploadPolicy from '@/hooks/useCvUploadPolicy'
+import { overallScore, scoreColor } from '@/lib/scoring'
+import ScoreExplanation from '@/components/ScoreExplanation'
 import { Sparkles, FileText, RefreshCw } from 'lucide-react'
 
 export default function ScoringModal({
@@ -12,16 +15,15 @@ export default function ScoringModal({
   scoringTargetApplicant,
   jobTitle,
 }) {
+  const policy = useCvUploadPolicy(scoringFile, show)
+  const warning = policy.scoringError || policy.fileError || scoringError
   if (!show) return null
 
-  const scoreVal = scoringResult?.score || scoringResult?.overall
-  const isHighScore = scoreVal >= 80 || scoringResult?.score >= 8
-  const isMidScore = scoreVal >= 60 || scoringResult?.score >= 5
-  const scoreColor = isHighScore ? '#10B981' : isMidScore ? '#F59E0B' : '#EF4444'
+  const scoreVal = overallScore(scoringResult)
 
   return (
     <div className="fixed inset-0 bg-black/50 z-[1000] flex items-center justify-center p-5">
-      <div className="bg-white rounded-2xl w-full max-w-[500px] overflow-hidden flex flex-col shadow-2xl">
+      <div className="bg-white rounded-2xl w-full max-w-[540px] max-h-[90dvh] overflow-hidden flex flex-col shadow-2xl">
         {/* Header */}
         <div className="p-[20px_24px] border-b border-border flex justify-between items-center">
           <h3 className="m-0 text-lg text-[#0F172A] flex items-center gap-1.5">
@@ -62,20 +64,24 @@ export default function ScoringModal({
           {/* File upload */}
           <div className="mb-5">
             <label className="block text-xs font-bold text-[#475569] mb-1.5">
-              {scoringTargetApplicant ? 'Hoặc tải lên CV khác (Tùy chọn)' : 'Tải lên file CV (PDF)'}
+              {scoringTargetApplicant ? 'Hoặc tải lên CV khác (Tùy chọn)' : 'Tải CV'}
             </label>
             <input
               type="file"
-              accept=".pdf"
+              accept={policy.accept}
               onChange={(e) => setScoringFile(e.target.files[0])}
               className="block w-full p-[10px_14px] border-2 border-dashed border-slate-300 rounded-lg text-sm text-[#475569] file:mr-3 file:py-1 file:px-3 file:rounded-lg file:border-0 file:bg-blue-50 file:text-blue-700 file:font-semibold file:text-sm hover:file:bg-blue-100 transition-colors cursor-pointer"
             />
+            <p className="mt-1 text-xs text-slate-500">{policy.hint}</p>
+            {scoringTargetApplicant && scoringFile && (
+              <p className="mt-2 text-xs text-slate-700">Điểm mới sẽ dựa trên file vừa chọn. CV ứng viên đã nộp vẫn được giữ nguyên.</p>
+            )}
           </div>
 
           {/* Error */}
-          {scoringError && (
+          {warning && (
             <div className="p-3 bg-red-50 text-red-500 rounded-lg text-sm mb-5">
-              {scoringError}
+              {warning}
             </div>
           )}
 
@@ -83,21 +89,22 @@ export default function ScoringModal({
           {scoringResult && (
             <div className="p-5 bg-[#F8FAFC] rounded-xl border border-border">
               <div className="text-center mb-4">
-                <div className="text-5xl font-black leading-none" style={{ color: scoreColor }}>
+                <div className="text-5xl font-black leading-none" style={{ color: scoreColor(scoreVal) }}>
                   {scoreVal}/100
                 </div>
                 <div className="text-xs font-bold text-muted-foreground mt-1">ĐIỂM PHÙ HỢP</div>
                 {scoringResult.reused && (
                   <div className="mt-2">
                     <span className="text-[10px] px-[8px] py-[2px] bg-blue-100 text-blue-800 rounded font-bold">
-                      <RefreshCw size={10} className="inline mr-0.5" /> TÁI SỬ DỤNG ĐIỂM SỐ CỦA ỨNG VIÊN (TIẾT KIỆM TOKEN)
+                      <RefreshCw size={10} className="inline mr-0.5" /> Kết quả đã lưu cho cùng CV và công việc
                     </span>
                   </div>
                 )}
               </div>
 
+              <ScoreExplanation result={scoringResult} />
               <h4 className="m-0 mb-2 text-sm text-[#0F172A] flex items-center gap-1.5">
-                <FileText size={14} /> Nhận xét chi tiết:
+                <FileText size={14} /> Nhận xét chi tiết
               </h4>
               <p className="m-0 text-sm text-[#475569] leading-relaxed whitespace-pre-wrap">
                 {scoringResult.review}
@@ -116,7 +123,7 @@ export default function ScoringModal({
           </button>
           <button
             onClick={onScore}
-            disabled={scoringLoading || (!scoringFile && !scoringTargetApplicant)}
+            disabled={scoringLoading || !!policy.scoringError || !!policy.fileError || (!scoringFile && !scoringTargetApplicant)}
             className="px-5 py-[10px] rounded-lg border-none text-white font-bold cursor-pointer transition-all disabled:opacity-70 disabled:cursor-not-allowed hover:opacity-90 bg-gradient-to-br from-emerald-500 to-emerald-700"
           >
             {scoringLoading

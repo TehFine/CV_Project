@@ -26,7 +26,7 @@ export default function EmployerLayout({ children }) {
         replace: true,
       })
     }
-  }, [isAuthenticated, loading, isPublic])
+  }, [isAuthenticated, loading, isPublic, navigate, location.pathname])
 
   if (loading) {
     return (

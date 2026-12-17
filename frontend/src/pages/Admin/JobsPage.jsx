@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useCallback, useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { adminService } from '../../services/adminService'
 import { connectSocket, onJobViewsUpdated, onJobApplicationsUpdated } from '../../services/socket'
@@ -198,18 +198,19 @@ export default function AdminJobsPage() {
     setTimeout(() => setToast(null), 3000)
   }
 
-  const loadJobs = async () => {
+  const [query, setQuery] = useState('')
+  const loadJobs = useCallback(async () => {
     setLoading(true)
     try {
       const params = {}
       if (activeTab !== 'all') params.status = activeTab
-      if (search) params.keyword = search
+      if (query) params.keyword = query
       const res = await adminService.getJobs(params)
       setJobs(res.data)
     } finally { setLoading(false) }
-  }
+  }, [activeTab, query])
 
-  useEffect(() => { loadJobs() }, [activeTab])
+  useEffect(() => { loadJobs() }, [loadJobs])
 
   // Realtime: listen for view count & application count updates via WebSocket
   useEffect(() => {
@@ -232,7 +233,8 @@ export default function AdminJobsPage() {
 
   const handleSearch = (e) => {
     e.preventDefault()
-    loadJobs()
+    if (query === search.trim()) loadJobs()
+    else setQuery(search.trim())
   }
 
   const handleStatusChange = async (id, newStatus) => {

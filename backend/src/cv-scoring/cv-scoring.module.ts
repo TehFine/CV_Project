@@ -1,3 +1,4 @@
+import { CvDocumentParser } from './services/cv-document-parser.service';
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { MongooseModule } from '@nestjs/mongoose';
@@ -22,7 +23,7 @@ import { AiEngineModule } from '../ai-engine/ai-engine.module';
       { name: Settings.name, schema: SettingsSchema },
     ]),
   ],
-  providers: [CvScoringService],
+  providers: [CvScoringService, CvDocumentParser],
   controllers: [CvScoringController],
   exports: [CvScoringService],
 })

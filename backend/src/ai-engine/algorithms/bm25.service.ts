@@ -16,6 +16,7 @@
  * ─────────────────────────────────────────────────────────────
  */
 import { Injectable } from '@nestjs/common';
+import { skills } from '../../cv-scoring/constants/knowledge-base';
 
 export interface BM25Document {
   id: string;
@@ -25,13 +26,13 @@ export interface BM25Document {
 
 export interface BM25Result {
   id: string;
-  score: number;        // raw BM25 score
+  score: number; // raw BM25 score
   normalizedScore: number; // 0–100 normalized
   metadata?: Record<string, any>;
 }
 
 export interface BM25KeywordCoverage {
-  coverageScore: number;   // 0–100
+  coverageScore: number; // 0–100
   matchedKeywords: string[];
   missingKeywords: string[];
   bm25Score: number;
@@ -39,9 +40,40 @@ export interface BM25KeywordCoverage {
 
 // Stop words minimal set
 const STOP_WORDS = new Set([
-  'a','an','the','and','or','in','on','at','to','for','of','with',
-  'is','are','was','were','be','have','has','do','does','this','that',
-  'và','của','là','có','được','cho','các','để','trong','với','về',
+  'a',
+  'an',
+  'the',
+  'and',
+  'or',
+  'in',
+  'on',
+  'at',
+  'to',
+  'for',
+  'of',
+  'with',
+  'is',
+  'are',
+  'was',
+  'were',
+  'be',
+  'have',
+  'has',
+  'do',
+  'does',
+  'this',
+  'that',
+  'và',
+  'của',
+  'là',
+  'có',
+  'được',
+  'cho',
+  'các',
+  'để',
+  'trong',
+  'với',
+  'về',
 ]);
 
 @Injectable()
@@ -56,6 +88,7 @@ export class Bm25Service {
       .normalize('NFC')
       .replace(/[^a-z0-9\u00C0-\u024F\u1E00-\u1EFF#+.\s]/g, ' ')
       .split(/\s+/)
+      .map((t) => t.replace(/\.+$/, ''))
       .filter((t) => t.length >= 2 && !STOP_WORDS.has(t));
   }
 
@@ -72,7 +105,7 @@ export class Bm25Service {
       tokenizedDocs.reduce((sum, t) => sum + t.length, 0) / (N || 1);
 
     // Build document frequency map
-    const df: Record<string, number> = {};
+    const df = Object.create(null) as Record<string, number>;
     for (const tokens of tokenizedDocs) {
       const unique = new Set(tokens);
       for (const t of unique) df[t] = (df[t] || 0) + 1;
@@ -88,7 +121,7 @@ export class Bm25Service {
       const queryTokens = this.tokenize(query);
       if (queryTokens.length === 0) return [];
 
-      const scores: number[] = new Array(N).fill(0);
+      const scores: number[] = new Array<number>(N).fill(0);
 
       for (const qt of queryTokens) {
         const idfVal = idf(qt);
@@ -144,7 +177,7 @@ export class Bm25Service {
 
     const cvTokens = this.tokenize(cvText);
     const cvTokenSet = new Set(cvTokens);
-    const cvFuzzy = cvText.toLowerCase().replace(/[-._\s]+/g, '');
+    const recognized = skills.extract(cvText);
 
     const matchedKeywords: string[] = [];
     const missingKeywords: string[] = [];
@@ -153,21 +186,15 @@ export class Bm25Service {
 
     for (const kw of keywords) {
       const kLower = kw.toLowerCase().trim();
-      const kFuzzy = kLower.replace(/[-._\s]+/g, '');
+      const skill = skills.canonicalize(kLower);
       const kwTokens = this.tokenize(kw);
       const weight = kwTokens.length > 1 ? 2 : 1; // multi-word keywords weight more
       totalWeight += weight;
 
-      // Check exact token match or fuzzy match
-      const exactMatch = kwTokens.every((t) => cvTokenSet.has(t));
-      const phraseMatch = !exactMatch && cvText.toLowerCase().includes(kLower);
-      const fuzzyMatch =
-        !exactMatch &&
-        !phraseMatch &&
-        kFuzzy.length >= 4 &&
-        cvFuzzy.includes(kFuzzy);
-
-      if (exactMatch || phraseMatch || fuzzyMatch) {
+      const matched = skill
+        ? recognized.has(skill)
+        : kwTokens.length > 0 && kwTokens.every((t) => cvTokenSet.has(t));
+      if (matched) {
         matchedKeywords.push(kw);
         weightedMatches += weight;
       } else {
@@ -176,7 +203,7 @@ export class Bm25Service {
     }
 
     const rawRatio = totalWeight > 0 ? weightedMatches / totalWeight : 0;
-    // Exponential curve: matching 50% keywords → ~92% score
+    // Exponential curve: matching 50% keywords → ~86% score
     const effectiveRatio = 1 - Math.exp(-4 * rawRatio);
     const coverageScore = Math.round(effectiveRatio * 100);
 

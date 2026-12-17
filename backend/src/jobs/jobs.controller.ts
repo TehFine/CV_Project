@@ -1,3 +1,4 @@
+import { cvUploadOptions } from '../cv-scoring/services/cv-upload-policy';
 import {
   Controller,
   Get,
@@ -68,7 +69,7 @@ export class JobsController {
 
   @UseGuards(JwtAuthGuard)
   @Post(':id/apply')
-  @UseInterceptors(FileInterceptor('cv'))
+  @UseInterceptors(FileInterceptor('cv', cvUploadOptions))
   async apply(
     @Param('id') id: string,
     @Request() req,

@@ -23,10 +23,10 @@ import {
 
 const COLORS = ['#1549B8', '#3B82F6', '#60A5FA', '#93C5FD', '#BFDBFE', '#DBEAFE', '#EFF6FF']
 const GRADE_COLORS = {
-  'A (85-100)': '#10B981',
-  'B (70-84)': '#3B82F6',
-  'C (55-69)': '#F59E0B',
-  'D (<55)': '#EF4444'
+  'A (80-100)': '#10B981',
+  'B (65-79)': '#3B82F6',
+  'C (50-64)': '#F59E0B',
+  'D (<50)': '#EF4444'
 }
 
 export default function AdminReportsPage() {

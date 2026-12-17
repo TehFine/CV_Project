@@ -1,15 +1,23 @@
+import type {
+  AiEngineResult,
+  AiEngineCategory,
+} from '../../ai-engine/ai-engine.service';
+import type { ScoringMetadata } from '../../ai-engine/scoring/scoring.types';
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Schema as MongooseSchema } from 'mongoose';
+import { Document, Schema as MongooseSchema, Types } from 'mongoose';
 
 export type CvScoreDocument = CvScore & Document;
 
 @Schema({ timestamps: true })
 export class CvScore {
+  declare readonly createdAt: Date;
+  declare readonly updatedAt: Date;
+
   @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'User', required: false })
-  userId: MongooseSchema.Types.ObjectId;
+  userId: Types.ObjectId;
 
   @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Job', required: false })
-  jobId: MongooseSchema.Types.ObjectId;
+  jobId: Types.ObjectId;
 
   @Prop({ required: false })
   cvUrl?: string;
@@ -18,7 +26,12 @@ export class CvScore {
   score?: number;
 
   @Prop({ type: Object, required: false })
-  analysis?: any;
+  analysis?: Partial<AiEngineResult> & {
+    id?: string;
+    fileName?: string;
+    scoredAt?: string;
+    feedback?: string;
+  };
 
   @Prop({
     required: false,
@@ -28,6 +41,21 @@ export class CvScore {
 
   @Prop({ type: Buffer, required: false })
   pdfBuffer?: Buffer;
+
+  @Prop()
+  scoringVersion?: string;
+
+  @Prop()
+  cvHash?: string;
+
+  @Prop()
+  jobHash?: string;
+
+  @Prop({ type: Object })
+  scoringMetadata?: ScoringMetadata;
+
+  @Prop()
+  mimeType?: string;
 
   // Additional fields for compatibility
   @Prop({ required: false })
@@ -64,7 +92,7 @@ export class CvScore {
   };
 
   @Prop({ type: Object, required: false })
-  categories?: any[];
+  categories?: AiEngineCategory[];
 
   @Prop({ type: [String], default: [] })
   strengths?: string[];
@@ -74,3 +102,13 @@ export class CvScore {
 }
 
 export const CvScoreSchema = SchemaFactory.createForClass(CvScore);
+
+CvScoreSchema.index({
+  userId: 1,
+  jobId: 1,
+  type: 1,
+  scoringVersion: 1,
+  cvHash: 1,
+  jobHash: 1,
+  createdAt: -1,
+});

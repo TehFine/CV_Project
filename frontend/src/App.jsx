@@ -4,48 +4,50 @@ import {
   Route,
   Navigate,
 } from "react-router-dom";
-import { useEffect } from "react";
+import LoadBoundary from "./components/LoadBoundary";
+import { lazy, Suspense, useEffect } from "react";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import Header from "./components/layout/Header";
 import Footer from "./components/layout/Footer";
-import EmployerLayout from "./components/layout/EmployerLayout";
-import AdminLayout from "./components/layout/AdminLayout";
+import Spinner from "@/components/ui/Spinner";
+
+const EmployerLayout = lazy(() => import("./components/layout/EmployerLayout"));
+const AdminLayout = lazy(() => import("./components/layout/AdminLayout"));
 
 // ── Ứng viên (Job Seeker) ────────────────────────────────────────────────────
-import HomePage from "./pages/Home/HomePage";
-import LoginPage from "./pages/JobSeeker/LoginPage";
-import RegisterPage from "./pages/JobSeeker/RegisterPage";
-import JobsPage from "./pages/JobSeeker/JobsPage";
-import JobDetailPage from "./pages/JobSeeker/JobDetailPage";
-import ProfilePage from "./pages/JobSeeker/ProfilePage";
-import CVUploadPage from "./pages/CV_AIScore/CVUploadPage";
-import CVBuilderPage from "./pages/CVBuilder/CVBuilderPage";
-import ForgotPasswordPage from "./pages/JobSeeker/ForgotPasswordPage";
-import ResetPasswordPage from "./pages/JobSeeker/ResetPasswordPage";
+const HomePage = lazy(() => import("./pages/Home/HomePage"));
+const LoginPage = lazy(() => import("./pages/JobSeeker/LoginPage"));
+const RegisterPage = lazy(() => import("./pages/JobSeeker/RegisterPage"));
+const JobsPage = lazy(() => import("./pages/JobSeeker/JobsPage"));
+const JobDetailPage = lazy(() => import("./pages/JobSeeker/JobDetailPage"));
+const ProfilePage = lazy(() => import("./pages/JobSeeker/ProfilePage"));
+const CVUploadPage = lazy(() => import("./pages/CV_AIScore/CVUploadPage"));
+const CVBuilderPage = lazy(() => import("./pages/CVBuilder/CVBuilderPage"));
+const ForgotPasswordPage = lazy(() => import("./pages/JobSeeker/ForgotPasswordPage"));
+const ResetPasswordPage = lazy(() => import("./pages/JobSeeker/ResetPasswordPage"));
 
 // ── Nhà tuyển dụng (Employer) ─────────────────────────────────────────────────
-import EmployerHomePage from "./pages/Employer/EmployerHomePage";
-import EmployerLoginPage from "./pages/Employer/EmployerLoginPage";
-import EmployerRegisterPage from "./pages/Employer/EmployerRegisterPage";
-import EmployerProfilePage from "./pages/Employer/EmployerProfilePage";
-import EmployerDashboard from "./pages/Employer/EmployerDashboard";
-import EmployerJobsPage from "./pages/Employer/EmployerJobsPage";
-import EmployerJobFormPage from "./pages/Employer/EmployerJobFormPage";
-import EmployerApplicantsPage from "./pages/Employer/EmployerApplicantsPage";
-import CandidateProfilePage from "./pages/Employer/CandidateProfilePage";
+const EmployerHomePage = lazy(() => import("./pages/Employer/EmployerHomePage"));
+const EmployerLoginPage = lazy(() => import("./pages/Employer/EmployerLoginPage"));
+const EmployerRegisterPage = lazy(() => import("./pages/Employer/EmployerRegisterPage"));
+const EmployerProfilePage = lazy(() => import("./pages/Employer/EmployerProfilePage"));
+const EmployerDashboard = lazy(() => import("./pages/Employer/EmployerDashboard"));
+const EmployerJobsPage = lazy(() => import("./pages/Employer/EmployerJobsPage"));
+const EmployerJobFormPage = lazy(() => import("./pages/Employer/EmployerJobFormPage"));
+const EmployerApplicantsPage = lazy(() => import("./pages/Employer/EmployerApplicantsPage"));
+const CandidateProfilePage = lazy(() => import("./pages/Employer/CandidateProfilePage"));
 
 // ── Quản trị viên (Admin) ─────────────────────────────────────────────────────
-import AdminLoginPage from "./pages/Admin/LoginPage";
-import AdminDashboard from "./pages/Admin/DashboardPage";
-import AdminUsersPage from "./pages/Admin/UsersPage";
-import AdminJobsPage from "./pages/Admin/JobsPage";
-import AdminJobDetailsPage from "./pages/Admin/AdminJobDetailsPage";
-import AdminCVScoresPage from "./pages/Admin/AdminCVScoresPage";
-import AdminNotificationsPage from "./pages/Admin/AdminNotificationsPage";
-import AdminReportsPage from "./pages/Admin/AdminReportsPage";
-import AdminSettingsPage from "./pages/Admin/AdminSettingsPage";
-import NotFoundPage from "./pages/NotFoundPage";
-import Spinner from "@/components/ui/Spinner";
+const AdminLoginPage = lazy(() => import("./pages/Admin/LoginPage"));
+const AdminDashboard = lazy(() => import("./pages/Admin/DashboardPage"));
+const AdminUsersPage = lazy(() => import("./pages/Admin/UsersPage"));
+const AdminJobsPage = lazy(() => import("./pages/Admin/JobsPage"));
+const AdminJobDetailsPage = lazy(() => import("./pages/Admin/AdminJobDetailsPage"));
+const AdminCVScoresPage = lazy(() => import("./pages/Admin/AdminCVScoresPage"));
+const AdminNotificationsPage = lazy(() => import("./pages/Admin/AdminNotificationsPage"));
+const AdminReportsPage = lazy(() => import("./pages/Admin/AdminReportsPage"));
+const AdminSettingsPage = lazy(() => import("./pages/Admin/AdminSettingsPage"));
+const NotFoundPage = lazy(() => import("./pages/NotFoundPage"));
 
 // ── Protected Route ───────────────────────────────────────────────────────────
 function ProtectedRoute({ children, requireRole }) {
@@ -187,10 +189,10 @@ function EmployerRegisterRoute() {
   );
 }
 
-export default function App() {
+function AppRoutes() {
   return (
-    <AuthProvider>
-      <Router>
+    <LoadBoundary>
+      <Suspense fallback={<Spinner fullPage />}>
         <Routes>
           {/* ── Ứng viên — SeekerLayout ── */}
           <Route path="/" element={<HomeRoute />} />
@@ -403,6 +405,16 @@ export default function App() {
           <Route path="/404" element={<NotFoundPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
+      </Suspense>
+    </LoadBoundary>
+  );
+}
+
+export default function App() {
+  return (
+    <AuthProvider>
+      <Router>
+        <AppRoutes />
       </Router>
     </AuthProvider>
   );

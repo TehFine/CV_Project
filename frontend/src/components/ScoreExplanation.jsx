@@ -1,0 +1,137 @@
+import { categoryNames as names, overallScore, scoreCategories } from '@/lib/scoring'
+
+const roles = {
+  frontend: 'Frontend',
+  backend: 'Backend',
+  fullstack: 'Fullstack',
+  mobile: 'Mobile',
+  devops: 'DevOps',
+  data: 'Dữ liệu',
+  tester: 'Kiểm thử',
+  security: 'An toàn thông tin',
+  unknown: 'Tổng quát',
+  design: 'Thiết kế',
+  management: 'Quản lý',
+  marketing: 'Marketing',
+}
+const fmt = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 })
+const number = (n) => fmt.format(n)
+
+export default function ScoreExplanation({ result }) {
+  const analysis = result.analysis ?? result
+  const meta = result.scoringMetadata ?? analysis.scoringMetadata
+  if (!meta?.weights) return null
+  const model = analysis.confidence?.huggingFace
+  const { role, hasJd, categoryWeights, weights } = meta
+  const rows = scoreCategories(result)
+  const missing = [
+    ['error', 'unavailable'].includes(meta.semanticStatus) && 'phân tích ngữ nghĩa',
+    ['error', 'unavailable'].includes(meta.nerStatus) && 'nhận diện kỹ năng',
+  ].filter(Boolean)
+  const signals = [
+    ['Điểm cơ sở', meta.baseScore, weights.base],
+    [
+      hasJd ? 'Độ khớp ngữ nghĩa với công việc' : 'Ngữ nghĩa tổng quát',
+      meta.semanticScore,
+      weights.semantic,
+    ],
+    ['Độ khớp kỹ năng', meta.skillMatchScore, weights.skillMatch],
+  ].filter(([, score, weight]) => Number.isFinite(score) && weight > 0)
+
+  return (
+    <section className="my-4 min-w-0 rounded-xl border border-border bg-white p-4 text-sm text-slate-800">
+      <p className="font-semibold">
+        {roles[role] ?? role} · {hasJd ? 'Theo mô tả công việc' : 'Đánh giá tổng quát'}
+      </p>
+      {result.reused && (
+        <p className="mt-2 text-xs text-slate-600">
+          CV và tiêu chí chấm chưa thay đổi. Hệ thống đã dùng lại kết quả đã lưu.
+        </p>
+      )}
+      {missing.length > 0 && (
+        <p role="status" className="mt-2 text-amber-800">
+          Hệ thống tạm thời chưa thể {missing.join(' và ')}. Điểm chỉ dựa trên các tiêu chí đã đánh
+          giá.
+        </p>
+      )}
+      {meta.truncated && (
+        <p className="mt-2 text-amber-800">
+          Tài liệu dài vượt giới hạn. Mô hình đã phân tích các đoạn đại diện ở nhiều phần.
+        </p>
+      )}
+      <details className="mt-2">
+        <summary className="cursor-pointer font-medium text-primary">Cách tính điểm</summary>
+        {categoryWeights && rows.length > 0 && (
+          <table className="mt-3 w-full text-right text-xs tabular-nums">
+            <caption className="pb-2 text-left font-semibold">Điểm theo nghề</caption>
+            <thead className="text-slate-600">
+              <tr>
+                <th className="text-left font-medium">Tiêu chí</th>
+                <th>Điểm</th>
+                <th>Trọng số</th>
+                <th>Đóng góp</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows
+                .filter((row) => categoryWeights[row.key] > 0)
+                .map(({ key, label, score }) => (
+                  <tr key={key} className="border-b border-slate-100">
+                    <th className="py-2 text-left font-medium">{names[key] || label}</th>
+                    <td>{number(score)}</td>
+                    <td>{number(categoryWeights[key])}%</td>
+                    <td>{number((score * categoryWeights[key]) / 100)}</td>
+                  </tr>
+                ))}
+            </tbody>
+            <tfoot>
+              <tr>
+                <th colSpan={3} className="pt-2 text-left">
+                  Tổng
+                </th>
+                <td className="pt-2">{number(meta.roleScore)}</td>
+              </tr>
+            </tfoot>
+          </table>
+        )}
+        {!categoryWeights && (
+          <p className="mt-3 text-xs text-slate-600">Kết quả dùng công thức tổng hợp v1.</p>
+        )}
+        {Number.isFinite(meta.knnScore) && (
+          <p className="mt-3 text-xs leading-relaxed">
+            Điểm cơ sở gồm 80% điểm theo nghề và 20% điểm ước lượng từ hồ sơ tương tự (
+            {number(meta.knnScore)}/100).
+          </p>
+        )}
+        {categoryWeights && !categoryWeights.keywords && (
+          <p className="mt-2 text-xs text-slate-600">
+            Chưa có đủ từ khóa công việc. Trọng số đã được chia lại cho các tiêu chí còn lại.
+          </p>
+        )}
+        <p className="mb-1 mt-4 text-xs font-semibold">Các thành phần điểm cuối</p>
+        {signals.map(([label, score, weight]) => (
+          <div key={label} className="flex justify-between gap-2 py-1 text-xs">
+            <span>{label}</span>
+            <span className="shrink-0 tabular-nums">
+              {number(score)} × {number(weight * 100)}% = {number(score * weight)}
+            </span>
+          </div>
+        ))}
+        <p className="mt-2 flex justify-between border-t border-slate-100 pt-2 text-xs font-semibold">
+          <span>Điểm sau khi làm tròn</span>
+          <span>{overallScore(result)}/100</span>
+        </p>
+        {model?.extractedSkills?.length > 0 && (
+          <p className="mt-3 break-words text-xs leading-relaxed">
+            Kỹ năng nhận diện được gồm {model.extractedSkills.join(', ')}.
+          </p>
+        )}
+        {model?.missingSkills?.length > 0 && (
+          <p className="mt-2 break-words text-xs leading-relaxed">
+            Chưa tìm thấy {model.missingSkills.join(', ')}.
+          </p>
+        )}
+      </details>
+    </section>
+  )
+}

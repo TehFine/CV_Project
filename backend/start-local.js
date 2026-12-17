@@ -8,21 +8,30 @@
 
 const { MongoMemoryServer } = require('mongodb-memory-server');
 const { spawn, spawnSync } = require('child_process');
-const path = require('path');
+const { MongoClient } = require('mongodb');
 
 async function main() {
   console.log('[start-local] Starting MongoMemoryServer...');
   const mongod = await MongoMemoryServer.create({
     instance: {
-      port: 27017,
+      port: Number(process.env.NEXCV_MONGO_PORT || 27017),
       dbName: 'nexcv',
     },
   });
 
   const uri = mongod.getUri('nexcv');
-  console.log(`[start-local] MongoDB in-memory ready at: ${uri}`);
-
-  // Set env vars
+  const client = new MongoClient(uri, { serverSelectionTimeoutMS: 5000 });
+  try {
+    await client.db().command({ ping: 1 });
+  } finally {
+    await client.close();
+  }
+  console.log('[start-local] MongoDB tạm đã sẵn sàng');
+  process.env.SMTP_HOST = '';
+  process.env.HOST = '127.0.0.1';
+  process.env.JWT_SECRET ||= require('node:crypto')
+    .randomBytes(32)
+    .toString('hex');
   process.env.MONGODB_URI = uri;
 
   // Auto-seed demo data
@@ -34,40 +43,36 @@ async function main() {
       stdio: ['ignore', 'pipe', 'pipe'],
       env: { ...process.env, MONGODB_URI: uri },
       cwd: __dirname,
-    }
+    },
   );
   if (seedResult.status === 0) {
     console.log('[start-local] ✅ Demo data seeded successfully');
   } else {
-    console.warn('[start-local] ⚠️  Seed warning (may already exist):', seedResult.stderr?.toString()?.slice(-200));
+    await mongod.stop();
+    throw new Error(
+      'Seed failed: ' + seedResult.stderr?.toString()?.slice(-500),
+    );
   }
 
-  // Start NestJS backend via npm run start
-  // Uses the local @nestjs/cli through npm scripts which resolves node_modules/.bin correctly
-  const nest = spawn('npm', ['run', 'start'], {
-    stdio: 'inherit',
-    env: { ...process.env, MONGODB_URI: uri },
+  const build = spawnSync('node_modules/.bin/nest', ['build'], {
     cwd: __dirname,
-    shell: true,
+    stdio: 'inherit',
   });
-
-  nest.on('exit', async (code) => {
-    console.log(`[start-local] NestJS exited with code ${code}`);
+  if (build.status !== 0) {
     await mongod.stop();
-    process.exit(code ?? 0);
+    throw new Error('Build failed');
+  }
+  const nest = spawn(process.execPath, ['dist/main.js'], {
+    cwd: __dirname,
+    stdio: 'inherit',
+    env: process.env,
   });
-
-  // Graceful shutdown
-  process.on('SIGINT', async () => {
-    console.log('\n[start-local] Shutting down...');
-    nest.kill('SIGINT');
+  for (const signal of ['SIGINT', 'SIGTERM']) {
+    process.once(signal, () => nest.kill(signal));
+  }
+  nest.once('exit', async (code, signal) => {
     await mongod.stop();
-    process.exit(0);
-  });
-  process.on('SIGTERM', async () => {
-    nest.kill('SIGTERM');
-    await mongod.stop();
-    process.exit(0);
+    process.exitCode = signal ? 0 : (code ?? 1);
   });
 }
 

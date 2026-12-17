@@ -269,7 +269,10 @@ export const jobService = {
             allJobs.push(job)
           }
         }
-      } catch {}
+      } catch {
+        // Continue with the next recommended role.
+        continue
+      }
       
       if (allJobs.length >= limit) break
     }

@@ -38,6 +38,7 @@ async function request(endpoint, options = {}) {
     // No content
     if (res.status === 204) return null
 
+    if (res.ok && options.responseType === 'blob') return res.blob()
     const data = await res.json().catch(() => null)
 
     if (!res.ok) {

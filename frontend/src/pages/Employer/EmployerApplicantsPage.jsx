@@ -116,7 +116,7 @@ export default function EmployerApplicantsPage() {
 
   const handleScoreCv = async () => {
     if (!scoringFile && !scoringTargetApplicant) {
-      setScoringError('Vui lòng chọn file PDF CV')
+      setScoringError('Vui lòng chọn file CV')
       return
     }
     setScoringError('')
@@ -126,7 +126,7 @@ export default function EmployerApplicantsPage() {
     try {
       const candidateId = scoringTargetApplicant?.seeker_id || scoringTargetApplicant?.seeker?.id || scoringTargetApplicant?.seeker?._id
       const res = await employerService.scoreCv(jobId, scoringFile || null, candidateId)
-      setScoringResult(res.data)
+      setScoringResult(res)
 
       const appRes = await employerService.getApplications(jobId)
       setApplications(appRes.data)
@@ -266,6 +266,7 @@ export default function EmployerApplicantsPage() {
           setShowScoringModal(false)
           setScoringResult(null)
           setScoringFile(null)
+          setScoringError('')
         }}
         onScore={handleScoreCv}
         scoringFile={scoringFile}

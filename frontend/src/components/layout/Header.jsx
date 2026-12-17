@@ -69,15 +69,18 @@ export default function Header() {
 
   // Sync --header-height CSS var
   useEffect(() => {
-    if (!headerRef.current) return;
-    const update = () =>
+    const header = headerRef.current;
+    if (!header) return;
+    const update = () => {
+      if (!header.isConnected) return;
       document.documentElement.style.setProperty(
         "--header-height",
-        `${headerRef.current.offsetHeight}px`
+        `${header.offsetHeight}px`
       );
+    };
     update();
     const ro = new ResizeObserver(update);
-    ro.observe(headerRef.current);
+    ro.observe(header);
     window.addEventListener("resize", update);
     return () => { ro.disconnect(); window.removeEventListener("resize", update); };
   }, []);

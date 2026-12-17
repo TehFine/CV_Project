@@ -1,4 +1,7 @@
+import ScoreExplanation from '@/components/ScoreExplanation'
+import { scoreColor as colorForScore } from '@/lib/scoring'
 import { useState } from 'react'
+import { api } from '@/services/api'
 import { useNavigate } from 'react-router-dom'
 import {
   Sparkles, FileText, BarChart3, Activity, CheckCircle2, AlertTriangle,
@@ -15,28 +18,43 @@ const STATUS_CONFIG = {
   rejected: { label: 'Từ chối', color: '#EF4444', bg: '#FEE2E2', next: null },
 }
 
-const getCvUrl = (path) => {
-  if (!path || path === '#') return '#'
-  if (path.startsWith('http')) return path
-  const baseUrl = import.meta.env.VITE_API_URL || 'http://localhost:8000/api'
-  const host = baseUrl.replace(/\/api\/?$/, '')
-  const token = localStorage.getItem('nexcv_token')
-  const separator = path.includes('?') ? '&' : '?'
-  return `${host}${path}${token ? `${separator}token=${token}` : ''}`
-}
-
 export default function ApplicantCard({ app, onStatusChange, onScore, isSelected, onSelect, onDelete }) {
   const [expanded, setExpanded] = useState(false)
   const [updating, setUpdating] = useState(false)
   const navigate = useNavigate()
   const cfg = STATUS_CONFIG[app.status] || STATUS_CONFIG.pending
   const score = app.ai_score?.overall_score || 0
-  const scoreColor = score >= 85 ? '#10B981' : score >= 70 ? '#3B82F6' : score >= 55 ? '#F59E0B' : '#EF4444'
+  const scoreColor = colorForScore(score)
 
   const seekerId = app.seeker?.id || app.seeker?._id || app.seeker_id
   const initials = app.seeker?.full_name
     ? app.seeker.full_name.split(' ').map(w => w[0]).slice(-2).join('').toUpperCase()
     : 'CV'
+
+  const [opening, setOpening] = useState(false)
+  const [fileError, setFileError] = useState('')
+
+  const employerUpload = app.ai_score?.employer_upload
+  const openDocument = async (upload) => {
+    setOpening(true)
+    setFileError('')
+    try {
+      const path = upload ? `view/${upload.score_id}` : `application/${app.id}`
+      const blob = await api.get(`/cv-scoring/${path}`, { responseType: 'blob' })
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.rel = 'noopener noreferrer'
+      if (blob.type === 'application/pdf') link.target = '_blank'
+      else link.download = upload?.title ?? app.resume.title
+      link.click()
+      setTimeout(() => URL.revokeObjectURL(url), 60000)
+    } catch (error) {
+      setFileError(error.message || 'Không thể mở CV. Vui lòng thử lại.')
+    } finally {
+      setOpening(false)
+    }
+  }
 
   const handleStatus = async (newStatus) => {
     setUpdating(true)
@@ -101,13 +119,16 @@ export default function ApplicantCard({ app, onStatusChange, onScore, isSelected
               N/A
             </div>
           )}
-          <div className="text-[10px] text-slate-400 mt-0.5 font-semibold">AI Score</div>
+          <div className="text-[10px] text-slate-500 mt-0.5 font-semibold">
+            {app.ai_score?.is_outdated ? 'Điểm cũ' : 'Điểm CV'}
+          </div>
         </div>
 
         {/* Actions */}
         <div className="flex gap-1.5 sm:gap-2 flex-wrap items-center w-full sm:w-auto sm:ml-auto">
           <button
-            onClick={onScore}              className="px-2.5 sm:px-3 py-1.75 rounded-lg border border-pink-200 bg-pink-50 text-pink-600 cursor-pointer text-[11px] sm:text-xs font-bold flex items-center gap-1 hover:bg-pink-100 transition-colors"
+            onClick={onScore}
+            className="px-2.5 sm:px-3 py-1.75 rounded-lg border border-pink-200 bg-pink-50 text-pink-600 cursor-pointer text-[11px] sm:text-xs font-bold flex items-center gap-1 hover:bg-pink-100 transition-colors"
           >
             <Sparkles size={14} /> {app.ai_score ? 'Chấm lại' : 'Chấm điểm'}
           </button>
@@ -141,6 +162,8 @@ export default function ApplicantCard({ app, onStatusChange, onScore, isSelected
           </button>
 
           <button
+            aria-expanded={expanded}
+            aria-label={expanded ? 'Thu gọn hồ sơ' : 'Xem chi tiết hồ sơ'}
             onClick={() => setExpanded(e => !e)}
             className={`px-3 py-1.75 rounded-lg border border-border cursor-pointer text-xs transition-colors ${expanded ? 'bg-muted' : 'bg-white'}`}
           >
@@ -148,6 +171,16 @@ export default function ApplicantCard({ app, onStatusChange, onScore, isSelected
           </button>
         </div>
       </div>
+
+      {app.ai_score?.is_outdated && (
+        <p className="px-5 pb-4 text-sm text-amber-800">Điểm này thuộc tin hoặc phiên bản chấm trước. Chọn “Chấm lại” để đánh giá theo tiêu chí hiện tại.</p>
+      )}
+      {employerUpload && (
+        <p className="break-words px-5 pb-4 text-sm text-slate-700">
+          Điểm này dựa trên file <strong>{employerUpload.title}</strong> do nhà tuyển dụng tải lên.
+          CV ứng viên đã nộp vẫn được giữ nguyên.
+        </p>
+      )}
 
       {/* Expanded detail */}
       {expanded && (
@@ -164,10 +197,11 @@ export default function ApplicantCard({ app, onStatusChange, onScore, isSelected
                   <ScoreBar label="Kỹ năng" value={app.ai_score.breakdown.skills} color="#3B82F6" />
                   <ScoreBar label="Kinh nghiệm" value={app.ai_score.breakdown.experience} color="#8B5CF6" />
                   <ScoreBar label="Học vấn" value={app.ai_score.breakdown.education} color="#10B981" />
+                  <ScoreBar label="Trình bày" value={app.ai_score.breakdown.format} color="#64748B" />
                   <ScoreBar label="Từ khóa" value={app.ai_score.breakdown.keywords} color="#F59E0B" />
                 </div>
 
-                {/* Radar chart */}
+                {['skills','experience','education','keywords'].every(key=>Number.isFinite(app.ai_score.breakdown[key])) && (
                 <div className="border-t border-border pt-5 flex flex-col items-center">
                   <h4 className="text-sm font-bold text-[#0F172A] mb-3 w-full flex items-center gap-1.5">
                     <Activity size={16} /> Biểu đồ năng lực
@@ -178,12 +212,13 @@ export default function ApplicantCard({ app, onStatusChange, onScore, isSelected
                     education={app.ai_score.breakdown.education}
                     keywords={app.ai_score.breakdown.keywords}
                   />
-                </div>
+                </div>)}
               </div>
             )}
 
             {/* Right: Cover letter & Review */}
             <div className="flex flex-col gap-4.5">
+              {app.ai_score?.analysis && <ScoreExplanation result={app.ai_score.analysis} />}
               {/* AI Review */}
               <div>
                 <h4 className="text-sm font-bold text-[#0F172A] mb-2.5 flex items-center gap-1.5">
@@ -244,15 +279,26 @@ export default function ApplicantCard({ app, onStatusChange, onScore, isSelected
               </div>
 
               {/* CV link */}
-              <div className="mt-2 flex gap-2.5 border-t border-border pt-4">
-                <a
-                  href={getCvUrl(app.resume.pdf_url)}
-                  target="_blank"
-                  rel="noopener noreferrer"
+              <div className="mt-2 flex flex-wrap gap-2.5 border-t border-border pt-4">
+                <button
+                  type="button"
+                  disabled={opening}
+                  onClick={() => openDocument()}
                   className="inline-flex items-center gap-1.5 px-4.5 py-2.25 rounded-lg text-sm font-semibold bg-blue-50 text-blue-600 border border-blue-200 no-underline hover:bg-blue-100 transition-colors"
                 >
-                  <FileText size={14} /> Xem CV ứng viên
-                </a>
+                  <FileText size={14} /> {opening ? 'Đang mở CV…' : 'Xem CV ứng viên'}
+                </button>
+                {employerUpload && (
+                  <button
+                    type="button"
+                    disabled={opening}
+                    onClick={() => openDocument(employerUpload)}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-border px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100"
+                  >
+                    <FileText size={14} /> Xem CV đã chấm
+                  </button>
+                )}
+                {fileError && <span role="alert" className="text-sm text-red-600">{fileError}</span>}
               </div>
             </div>
           </div>

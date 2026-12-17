@@ -1,0 +1,10 @@
+[
+  ["backend","Backend Developer","Maintain ordering services and database queries",["node.js","nestjs","postgresql","redis","rest api","docker"]],
+  ["frontend","Frontend Developer","Phát triển giao diện cho hệ thống đặt hàng",["react","typescript","javascript","html","css","tailwind"]],
+  ["fullstack","Fullstack Developer","Deliver features across the web client and server",["react","node.js","typescript","rest api","sql","git"]],
+  ["mobile","Mobile Developer","Phát triển ứng dụng trên điện thoại và máy tính bảng",["flutter","dart","kotlin","android","ios","swift"]],
+  ["data","Data Scientist","Build models and evaluate their prediction quality",["python","pandas","sql","pytorch","machine learning","numpy"]],
+  ["devops","DevOps Engineer","Vận hành hạ tầng cho hệ thống đặt hàng",["docker","kubernetes","linux","aws","terraform","jenkins"]],
+  ["tester","QA Tester","Plan automated checks and document regressions",["selenium","playwright","jira","postman","cypress","test case"]],
+  ["security","Security Analyst","Theo dõi sự kiện và đánh giá rủi ro an toàn thông tin",["siem","iso 27001","risk assessment","incident response","iam","soc"]]
+]

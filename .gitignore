@@ -38,3 +38,12 @@ dist/
 build/
 *.js.map
 ai-sidecar/__pycache__/
+
+# Local model weights, Python environments and generated reports
+ai-sidecar/models_cache/
+ai-sidecar/.venv/
+**/__pycache__/
+*.pyc
+.pytest_cache/
+evaluation/reports/
+coverage/

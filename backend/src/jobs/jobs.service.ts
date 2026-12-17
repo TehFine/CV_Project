@@ -1,3 +1,6 @@
+import { jobHash } from '../cv-scoring/services/score-identity';
+import { scoringVersion } from '../ai-engine/scoring/scoring.types';
+import { validateUpload } from '../cv-scoring/services/cv-document-parser.service';
 import {
   Injectable,
   NotFoundException,
@@ -125,7 +128,7 @@ export class JobsService {
     };
   }
 
-  async findOne(id: string) {
+  async findForScoring(id: string) {
     const job = await this.jobModel.findById(id).exec();
     if (!job) {
       throw new NotFoundException('Không tìm thấy công việc');
@@ -140,6 +143,11 @@ export class JobsService {
       throw new NotFoundException('Tin tuyển dụng đã hết hạn');
     }
 
+    return job;
+  }
+
+  async findOne(id: string) {
+    const job = await this.findForScoring(id);
     // Increment views
     job.views += 1;
     await job.save();
@@ -336,7 +344,7 @@ export class JobsService {
   async apply(
     jobId: string,
     candidateId: string,
-    data: any,
+    data: { cvId?: string; coverLetter?: string },
     file?: Express.Multer.File,
   ) {
     const job = await this.jobModel.findById(jobId);
@@ -377,48 +385,43 @@ export class JobsService {
     // Check AI settings for file validation
     const aiSettings = await this.getAiSettings();
 
-    let cvId = data.cvId || 'uploaded_cv.pdf';
-    let aiScoreId: any = undefined;
+    let cvId: string;
+    let aiScoreId: Types.ObjectId | undefined;
     let pdfBufferForApp: Buffer | undefined = undefined;
+    let fileName: string | undefined;
 
     if (file) {
-      // Normalize Vietnamese filename before validation
-      file.originalname = Buffer.from(file.originalname, 'latin1').toString(
-        'utf8',
-      );
-
-      const maxBytes = aiSettings.maxFileSizeMB * 1024 * 1024;
-      if (file.size > maxBytes) {
-        throw new BadRequestException(
-          `Dung lượng file vượt quá giới hạn ${aiSettings.maxFileSizeMB}MB.`,
-        );
-      }
-      const ext = file.originalname.split('.').pop()?.toLowerCase();
-      if (!ext || !aiSettings.supportedFormats.includes(ext)) {
-        throw new BadRequestException(
-          `Định dạng file không được hỗ trợ. Các định dạng: ${aiSettings.supportedFormats.join(', ')}`,
-        );
-      }
-      const originalname = Buffer.from(file.originalname, 'latin1').toString(
-        'utf8',
-      );
-      // Store the file buffer directly on the Application, NOT as a CvScore record.
-      // CvScore records should only be created when the user explicitly uses the
-      // AI scoring feature (via /cv-scoring/candidate-score or /cv-scoring/score/:jobId).
-      cvId = originalname;
+      validateUpload(file, aiSettings);
+      cvId = file.originalname;
       pdfBufferForApp = file.buffer;
     } else {
+      if (
+        data.cvId !== undefined &&
+        (typeof data.cvId !== 'string' || !Types.ObjectId.isValid(data.cvId))
+      ) {
+        throw new BadRequestException('CV đã chọn không hợp lệ.');
+      }
       const specificScore = await this.cvScoreModel
         .findOne({
           userId: candidateId as any,
           jobId: jobId as any,
+          type: 'candidate_self_score',
+          ...(data.cvId ? { _id: data.cvId } : {}),
         })
         .sort({ createdAt: -1 })
         .exec();
 
-      if (specificScore) {
-        cvId = specificScore.cvUrl || cvId;
-        aiScoreId = specificScore._id;
+      if (specificScore?.pdfBuffer) {
+        cvId = specificScore._id.toString();
+        pdfBufferForApp = specificScore.pdfBuffer;
+        fileName = specificScore.fileName || specificScore.cvUrl;
+        if (
+          specificScore.scoringVersion === scoringVersion() &&
+          specificScore.jobHash === jobHash(job) &&
+          specificScore.scoringMetadata?.fallbackUsed === false
+        ) {
+          aiScoreId = specificScore._id;
+        }
       } else {
         // Remove general score fallback. Must have specific match or upload a CV.
         throw new BadRequestException(
@@ -434,6 +437,7 @@ export class JobsService {
       cvId,
       aiScoreId,
       pdfBuffer: pdfBufferForApp,
+      fileName: file?.originalname || fileName,
     });
 
     await application.save();
@@ -471,6 +475,7 @@ export class JobsService {
   async getMyApplications(candidateId: string) {
     return this.applicationModel
       .find({ candidateId: candidateId as any })
+      .select('-pdfBuffer')
       .populate('jobId')
       .sort({ createdAt: -1 })
       .exec();

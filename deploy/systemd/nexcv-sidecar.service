@@ -2,15 +2,15 @@
 Description=NexCV AI Sidecar
 After=network.target
 
+StartLimitIntervalSec=120
+StartLimitBurst=3
+
 [Service]
 Type=simple
-WorkingDirectory=/home/Williams/Projects/CV_Project/ai-sidecar
-ExecStart=/usr/bin/python3 main.py
-Restart=no
-Environment="HF_HUB_OFFLINE=1"
-Environment="TRANSFORMERS_OFFLINE=1"
-StandardOutput=append:/tmp/nexcv-sidecar-systemd.log
-StandardError=append:/tmp/nexcv-sidecar-systemd.log
+WorkingDirectory=%h/Projects/CV_Project/ai-sidecar
+ExecStart=/usr/bin/bash start.sh
+Restart=on-failure
+RestartSec=5
 
 [Install]
 WantedBy=default.target

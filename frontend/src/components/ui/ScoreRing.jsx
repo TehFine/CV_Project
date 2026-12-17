@@ -1,3 +1,4 @@
+import { scoreColor } from '@/lib/scoring'
 /**
  * ScoreRing — vòng tròn điểm số SVG có animation.
  * Dùng để hiển thị điểm tổng quan (0-100) với màu sắc tự động theo mức điểm.
@@ -6,7 +7,7 @@ export default function ScoreRing({ score, size = 120 }) {
   const r = (size - 14) / 2
   const circ = 2 * Math.PI * r
   const offset = circ - (score / 100) * circ
-  const color = score >= 85 ? '#10B981' : score >= 70 ? '#3B82F6' : score >= 55 ? '#F59E0B' : '#EF4444'
+  const color = scoreColor(score)
   return (
     <div className="relative shrink-0" style={{ width: size, height: size }}>
       <svg width={size} height={size} style={{ transform: 'rotate(-90deg)' }}>

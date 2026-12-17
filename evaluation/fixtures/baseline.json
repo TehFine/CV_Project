@@ -1,0 +1,566 @@
+{
+  "oldLocal": [
+    {
+      "id": "backend-matched",
+      "score": 70,
+      "role": "backend",
+      "ms": 12.11,
+      "fallback": true
+    },
+    {
+      "id": "backend-missing",
+      "score": 56,
+      "role": "backend",
+      "ms": 3.75,
+      "fallback": true
+    },
+    {
+      "id": "backend-unrelated",
+      "score": 26,
+      "role": "backend",
+      "ms": 5.63,
+      "fallback": true
+    },
+    {
+      "id": "backend-junior",
+      "score": 66,
+      "role": "backend",
+      "ms": 2.35,
+      "fallback": true
+    },
+    {
+      "id": "backend-long",
+      "score": 62,
+      "role": "backend",
+      "ms": 8.71,
+      "fallback": true
+    },
+    {
+      "id": "frontend-matched",
+      "score": 69,
+      "role": "frontend",
+      "ms": 1.63,
+      "fallback": true
+    },
+    {
+      "id": "frontend-missing",
+      "score": 56,
+      "role": "frontend",
+      "ms": 1.35,
+      "fallback": true
+    },
+    {
+      "id": "frontend-unrelated",
+      "score": 21,
+      "role": "frontend",
+      "ms": 3.51,
+      "fallback": true
+    },
+    {
+      "id": "frontend-junior",
+      "score": 60,
+      "role": "frontend",
+      "ms": 2.68,
+      "fallback": true
+    },
+    {
+      "id": "frontend-long",
+      "score": 62,
+      "role": "frontend",
+      "ms": 8.22,
+      "fallback": true
+    },
+    {
+      "id": "fullstack-matched",
+      "score": 67,
+      "role": "frontend",
+      "ms": 1.18,
+      "fallback": true
+    },
+    {
+      "id": "fullstack-missing",
+      "score": 61,
+      "role": "frontend",
+      "ms": 0.95,
+      "fallback": true
+    },
+    {
+      "id": "fullstack-unrelated",
+      "score": 35,
+      "role": "frontend",
+      "ms": 1.38,
+      "fallback": true
+    },
+    {
+      "id": "fullstack-junior",
+      "score": 63,
+      "role": "frontend",
+      "ms": 1.54,
+      "fallback": true
+    },
+    {
+      "id": "fullstack-long",
+      "score": 59,
+      "role": "frontend",
+      "ms": 8.41,
+      "fallback": true
+    },
+    {
+      "id": "mobile-matched",
+      "score": 68,
+      "role": "mobile",
+      "ms": 2.08,
+      "fallback": true
+    },
+    {
+      "id": "mobile-missing",
+      "score": 51,
+      "role": "mobile",
+      "ms": 1.19,
+      "fallback": true
+    },
+    {
+      "id": "mobile-unrelated",
+      "score": 21,
+      "role": "mobile",
+      "ms": 1.13,
+      "fallback": true
+    },
+    {
+      "id": "mobile-junior",
+      "score": 60,
+      "role": "mobile",
+      "ms": 1.31,
+      "fallback": true
+    },
+    {
+      "id": "mobile-long",
+      "score": 61,
+      "role": "mobile",
+      "ms": 8.96,
+      "fallback": true
+    },
+    {
+      "id": "data-matched",
+      "score": 72,
+      "role": "data",
+      "ms": 1.19,
+      "fallback": true
+    },
+    {
+      "id": "data-missing",
+      "score": 61,
+      "role": "data",
+      "ms": 0.93,
+      "fallback": true
+    },
+    {
+      "id": "data-unrelated",
+      "score": 28,
+      "role": "data",
+      "ms": 1.29,
+      "fallback": true
+    },
+    {
+      "id": "data-junior",
+      "score": 68,
+      "role": "data",
+      "ms": 1.02,
+      "fallback": true
+    },
+    {
+      "id": "data-long",
+      "score": 64,
+      "role": "data",
+      "ms": 8.42,
+      "fallback": true
+    },
+    {
+      "id": "devops-matched",
+      "score": 70,
+      "role": "devops",
+      "ms": 1.91,
+      "fallback": true
+    },
+    {
+      "id": "devops-missing",
+      "score": 58,
+      "role": "devops",
+      "ms": 1.01,
+      "fallback": true
+    },
+    {
+      "id": "devops-unrelated",
+      "score": 40,
+      "role": "devops",
+      "ms": 1.16,
+      "fallback": true
+    },
+    {
+      "id": "devops-junior",
+      "score": 61,
+      "role": "devops",
+      "ms": 1.06,
+      "fallback": true
+    },
+    {
+      "id": "devops-long",
+      "score": 63,
+      "role": "devops",
+      "ms": 7.7,
+      "fallback": true
+    },
+    {
+      "id": "tester-matched",
+      "score": 72,
+      "role": "tester",
+      "ms": 1.08,
+      "fallback": true
+    },
+    {
+      "id": "tester-missing",
+      "score": 60,
+      "role": "tester",
+      "ms": 0.91,
+      "fallback": true
+    },
+    {
+      "id": "tester-unrelated",
+      "score": 22,
+      "role": "tester",
+      "ms": 1.43,
+      "fallback": true
+    },
+    {
+      "id": "tester-junior",
+      "score": 68,
+      "role": "tester",
+      "ms": 1.09,
+      "fallback": true
+    },
+    {
+      "id": "tester-long",
+      "score": 64,
+      "role": "tester",
+      "ms": 7.64,
+      "fallback": true
+    },
+    {
+      "id": "security-matched",
+      "score": 41,
+      "role": "management",
+      "ms": 1.49,
+      "fallback": true
+    },
+    {
+      "id": "security-missing",
+      "score": 36,
+      "role": "management",
+      "ms": 1.4,
+      "fallback": true
+    },
+    {
+      "id": "security-unrelated",
+      "score": 43,
+      "role": "management",
+      "ms": 1.35,
+      "fallback": true
+    },
+    {
+      "id": "security-junior",
+      "score": 32,
+      "role": "management",
+      "ms": 1.29,
+      "fallback": true
+    },
+    {
+      "id": "security-long",
+      "score": 33,
+      "role": "management",
+      "ms": 8.28,
+      "fallback": true
+    }
+  ],
+  "oldFull": [
+    {
+      "id": "backend-matched",
+      "score": 62,
+      "role": "backend",
+      "ms": 724.11,
+      "fallback": false
+    },
+    {
+      "id": "backend-missing",
+      "score": 49,
+      "role": "backend",
+      "ms": 104.88,
+      "fallback": false
+    },
+    {
+      "id": "backend-unrelated",
+      "score": 18,
+      "role": "backend",
+      "ms": 204.84,
+      "fallback": false
+    },
+    {
+      "id": "backend-junior",
+      "score": 59,
+      "role": "backend",
+      "ms": 127.36,
+      "fallback": false
+    },
+    {
+      "id": "backend-long",
+      "score": 45,
+      "role": "backend",
+      "ms": 859.19,
+      "fallback": false
+    },
+    {
+      "id": "frontend-matched",
+      "score": 66,
+      "role": "frontend",
+      "ms": 232.97,
+      "fallback": false
+    },
+    {
+      "id": "frontend-missing",
+      "score": 50,
+      "role": "frontend",
+      "ms": 175.51,
+      "fallback": false
+    },
+    {
+      "id": "frontend-unrelated",
+      "score": 17,
+      "role": "frontend",
+      "ms": 174.4,
+      "fallback": false
+    },
+    {
+      "id": "frontend-junior",
+      "score": 60,
+      "role": "frontend",
+      "ms": 181.23,
+      "fallback": false
+    },
+    {
+      "id": "frontend-long",
+      "score": 45,
+      "role": "frontend",
+      "ms": 920.06,
+      "fallback": false
+    },
+    {
+      "id": "fullstack-matched",
+      "score": 55,
+      "role": "frontend",
+      "ms": 127.5,
+      "fallback": false
+    },
+    {
+      "id": "fullstack-missing",
+      "score": 49,
+      "role": "frontend",
+      "ms": 97.24,
+      "fallback": false
+    },
+    {
+      "id": "fullstack-unrelated",
+      "score": 27,
+      "role": "frontend",
+      "ms": 133.26,
+      "fallback": false
+    },
+    {
+      "id": "fullstack-junior",
+      "score": 53,
+      "role": "frontend",
+      "ms": 119.33,
+      "fallback": false
+    },
+    {
+      "id": "fullstack-long",
+      "score": 43,
+      "role": "frontend",
+      "ms": 706.09,
+      "fallback": false
+    },
+    {
+      "id": "mobile-matched",
+      "score": 68,
+      "role": "mobile",
+      "ms": 183.99,
+      "fallback": false
+    },
+    {
+      "id": "mobile-missing",
+      "score": 49,
+      "role": "mobile",
+      "ms": 172.39,
+      "fallback": false
+    },
+    {
+      "id": "mobile-unrelated",
+      "score": 19,
+      "role": "mobile",
+      "ms": 166.62,
+      "fallback": false
+    },
+    {
+      "id": "mobile-junior",
+      "score": 62,
+      "role": "mobile",
+      "ms": 184.22,
+      "fallback": false
+    },
+    {
+      "id": "mobile-long",
+      "score": 49,
+      "role": "mobile",
+      "ms": 755.4,
+      "fallback": false
+    },
+    {
+      "id": "data-matched",
+      "score": 66,
+      "role": "data",
+      "ms": 112.07,
+      "fallback": false
+    },
+    {
+      "id": "data-missing",
+      "score": 53,
+      "role": "data",
+      "ms": 103.8,
+      "fallback": false
+    },
+    {
+      "id": "data-unrelated",
+      "score": 20,
+      "role": "data",
+      "ms": 155.35,
+      "fallback": false
+    },
+    {
+      "id": "data-junior",
+      "score": 64,
+      "role": "data",
+      "ms": 110.95,
+      "fallback": false
+    },
+    {
+      "id": "data-long",
+      "score": 48,
+      "role": "data",
+      "ms": 748.75,
+      "fallback": false
+    },
+    {
+      "id": "devops-matched",
+      "score": 68,
+      "role": "devops",
+      "ms": 173.12,
+      "fallback": false
+    },
+    {
+      "id": "devops-missing",
+      "score": 53,
+      "role": "devops",
+      "ms": 157.9,
+      "fallback": false
+    },
+    {
+      "id": "devops-unrelated",
+      "score": 36,
+      "role": "devops",
+      "ms": 160.38,
+      "fallback": false
+    },
+    {
+      "id": "devops-junior",
+      "score": 62,
+      "role": "devops",
+      "ms": 179.31,
+      "fallback": false
+    },
+    {
+      "id": "devops-long",
+      "score": 49,
+      "role": "devops",
+      "ms": 791.06,
+      "fallback": false
+    },
+    {
+      "id": "tester-matched",
+      "score": 59,
+      "role": "tester",
+      "ms": 107.39,
+      "fallback": false
+    },
+    {
+      "id": "tester-missing",
+      "score": 51,
+      "role": "tester",
+      "ms": 98.69,
+      "fallback": false
+    },
+    {
+      "id": "tester-unrelated",
+      "score": 23,
+      "role": "tester",
+      "ms": 122.57,
+      "fallback": false
+    },
+    {
+      "id": "tester-junior",
+      "score": 56,
+      "role": "tester",
+      "ms": 105.85,
+      "fallback": false
+    },
+    {
+      "id": "tester-long",
+      "score": 49,
+      "role": "tester",
+      "ms": 748.57,
+      "fallback": false
+    },
+    {
+      "id": "security-matched",
+      "score": 39,
+      "role": "management",
+      "ms": 216.87,
+      "fallback": false
+    },
+    {
+      "id": "security-missing",
+      "score": 34,
+      "role": "management",
+      "ms": 186.66,
+      "fallback": false
+    },
+    {
+      "id": "security-unrelated",
+      "score": 47,
+      "role": "management",
+      "ms": 175.42,
+      "fallback": false
+    },
+    {
+      "id": "security-junior",
+      "score": 33,
+      "role": "management",
+      "ms": 179.71,
+      "fallback": false
+    },
+    {
+      "id": "security-long",
+      "score": 29,
+      "role": "management",
+      "ms": 842.48,
+      "fallback": false
+    }
+  ]
+}

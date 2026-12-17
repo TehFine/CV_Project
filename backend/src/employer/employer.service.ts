@@ -1,15 +1,18 @@
+import {
+  categoryBreakdown,
+  overallOf,
+} from '../ai-engine/scoring/scoring-grade';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { Model, Types } from 'mongoose';
+import { jobHash } from '../cv-scoring/services/score-identity';
+import { scoringVersion } from '../ai-engine/scoring/scoring.types';
 import { Job, JobDocument } from '../jobs/schemas/job.schema';
 import {
   Application,
   ApplicationDocument,
 } from '../jobs/schemas/application.schema';
-import {
-  CvScore,
-  CvScoreDocument,
-} from '../cv-scoring/schemas/cv-score.schema';
+import type { CvScoreDocument } from '../cv-scoring/schemas/cv-score.schema';
 import { User, UserDocument } from '../users/schemas/user.schema';
 import { AppLogger } from '../common/logger.service';
 
@@ -21,11 +24,10 @@ export class EmployerService {
     @InjectModel(Job.name) private jobModel: Model<JobDocument>,
     @InjectModel('Application')
     private applicationModel: Model<ApplicationDocument>,
-    @InjectModel(CvScore.name) private cvScoreModel: Model<CvScoreDocument>,
     @InjectModel(User.name) private userModel: Model<UserDocument>,
   ) {}
 
-  private mapJobToFrontend(job: any) {
+  private mapJobToFrontend(job: JobDocument) {
     return {
       id: job._id.toString(),
       title: job.title,
@@ -44,23 +46,23 @@ export class EmployerService {
     };
   }
 
-  async getDashboardStats(employerId: string) {
+  async getDashboardStats(employerId: Types.ObjectId) {
     this.logger.log('Xem thống kê dashboard', {
-      userId: employerId,
+      userId: employerId.toString(),
       action: 'view_dashboard',
     });
-    const filter = employerId ? { employerId: employerId as any } : {};
+    const filter = { employerId };
     const totalJobs = await this.jobModel.countDocuments(filter);
 
     const employerJobs = await this.jobModel
-      .find(filter as any)
+      .find(filter)
       .select('_id views')
       .exec();
     const jobIds = employerJobs.map((j) => j._id);
     const totalViews = employerJobs.reduce((sum, j) => sum + (j.views || 0), 0);
 
-    const appFilter: any = {
-      jobId: { $in: jobIds as any },
+    const appFilter = {
+      jobId: { $in: jobIds },
       isArchivedByEmployer: { $ne: true },
     };
     const totalApps = await this.applicationModel.countDocuments(appFilter);
@@ -85,7 +87,7 @@ export class EmployerService {
       status: 'rejected',
     });
 
-    const applicationsChart: any[] = [];
+    const applicationsChart: { date: string; count: number }[] = [];
     const now = new Date();
     for (let i = 6; i >= 0; i--) {
       const d = new Date();
@@ -97,7 +99,7 @@ export class EmployerService {
       end.setDate(d.getDate() + 1);
 
       const count = await this.applicationModel.countDocuments({
-        jobId: { $in: jobIds as any },
+        jobId: { $in: jobIds },
         createdAt: { $gte: start, $lt: end },
         isArchivedByEmployer: { $ne: true },
       });
@@ -130,13 +132,16 @@ export class EmployerService {
     };
   }
 
-  async getJobs(employerId: string) {
-    const filter = employerId ? { employerId: employerId as any } : {};
+  async getJobs(employerId: Types.ObjectId) {
+    const filter = { employerId };
     const jobs = await this.jobModel.find(filter).exec();
     const jobIds = jobs.map((j) => j._id);
 
     // Count visible (non-archived) applications per job
-    const counts = await this.applicationModel.aggregate([
+    const counts = await this.applicationModel.aggregate<{
+      _id: Types.ObjectId;
+      count: number;
+    }>([
       {
         $match: { jobId: { $in: jobIds }, isArchivedByEmployer: { $ne: true } },
       },
@@ -153,46 +158,56 @@ export class EmployerService {
     };
   }
 
-  async getJob(id: string) {
-    const job = await this.jobModel.findById(id).exec();
+  private async ownedJob(id: string, employerId: Types.ObjectId | null) {
+    const job = await this.jobModel
+      .findOne({ _id: id, ...(employerId === null ? {} : { employerId }) })
+      .exec();
     if (!job) throw new NotFoundException('Không tìm thấy công việc');
-    return this.mapJobToFrontend(job);
+    return job;
   }
 
-  async getApplications(jobId: string) {
+  private async applicationScope(employerId: Types.ObjectId | null) {
+    if (employerId === null) return {};
+    const jobIds = await this.jobModel.distinct('_id', { employerId }).exec();
+    return { jobId: { $in: jobIds } };
+  }
+
+  async getJob(id: string, employerId: Types.ObjectId | null) {
+    const job = await this.ownedJob(id, employerId);
+    return {
+      ...this.mapJobToFrontend(job),
+      description: job.description,
+      companyName: job.companyName,
+      category: job.category,
+      requirements: job.requirements?.join('\n'),
+      benefits: job.benefits?.join('\n'),
+      expired_at: job.deadline,
+    };
+  }
+
+  async getApplications(jobId: string, employerId: Types.ObjectId | null) {
+    const job = await this.ownedJob(jobId, employerId);
+    const currentJobHash = jobHash(job);
     const apps = await this.applicationModel
-      .find({ jobId: jobId as any, isArchivedByEmployer: { $ne: true } })
-      .populate('candidateId')
-      .populate('aiScoreId')
+      .find({ jobId: job._id, isArchivedByEmployer: { $ne: true } })
+      .populate<{ candidateId: UserDocument | null }>(
+        'candidateId',
+        'name email',
+      )
+      .select('-pdfBuffer')
+      .populate<{ aiScoreId: CvScoreDocument | null }>(
+        'aiScoreId',
+        '-pdfBuffer',
+      )
       .sort({ createdAt: -1 })
       .exec();
 
     const data = apps.map((app) => {
-      const seeker = app.candidateId as any;
-      const aiScore = app.aiScoreId as any;
+      const seeker = app.candidateId;
+      const aiScore = app.aiScoreId;
 
-      const breakdown = { skills: 0, experience: 0, education: 0, keywords: 0 };
-      if (aiScore?.analysis?.categories) {
-        const cats = aiScore.analysis.categories;
-        const skillsCat = cats.find(
-          (c) => c.key === 'skills_match' || c.key === 'skills',
-        );
-        const expCat = cats.find((c) => c.key === 'experience');
-        const eduCat = cats.find((c) => c.key === 'education');
-        const kwCat = cats.find((c) => c.key === 'keywords');
-
-        breakdown.skills = skillsCat ? skillsCat.score : aiScore.score || 0;
-        breakdown.experience = expCat ? expCat.score : aiScore.score || 0;
-        breakdown.education = eduCat ? eduCat.score : aiScore.score || 0;
-        breakdown.keywords = kwCat ? kwCat.score : aiScore.score || 0;
-      } else if (aiScore) {
-        // Fallback for simple scores
-        const scoreVal = (aiScore.score || 0) * 10; // Convert 1-10 to 1-100
-        breakdown.skills = scoreVal;
-        breakdown.experience = scoreVal;
-        breakdown.education = scoreVal;
-        breakdown.keywords = scoreVal;
-      }
+      const overall = aiScore ? overallOf(aiScore) : null;
+      const breakdown = aiScore ? categoryBreakdown(aiScore) : {};
 
       return {
         id: app._id,
@@ -201,8 +216,8 @@ export class EmployerService {
         resume_id: app.cvId,
         status: app.status,
         cover_letter: app.coverLetter,
-        applied_at: (app as any).createdAt,
-        updated_at: (app as any).updatedAt,
+        applied_at: app.createdAt,
+        updated_at: app.updatedAt,
         seeker: {
           id: seeker?._id,
           full_name: seeker?.name || 'Ứng viên ẩn danh',
@@ -210,17 +225,19 @@ export class EmployerService {
           avatar_url: null,
         },
         resume: {
-          title: app.cvId || 'CV_Ung_Vien.pdf',
-          pdf_url: app.cvId ? `/api/cv-scoring/view/${app.cvId}` : '#',
+          title: app.fileName || app.cvId || 'CV',
+          pdf_url: '/api/cv-scoring/application/' + app._id.toString(),
         },
         ai_score:
-          aiScore &&
-          (aiScore.score > 0 ||
-            aiScore.overall > 0 ||
-            aiScore.analysis?.overall > 0)
+          aiScore && overall !== null
             ? {
-                overall_score:
-                  aiScore.analysis?.overall || aiScore.score * 10 || 0,
+                is_outdated:
+                  aiScore.scoringVersion !== scoringVersion() ||
+                  aiScore.jobHash !== currentJobHash,
+                overall_score: overall,
+                employer_upload: app.scoreFromUpload
+                  ? { score_id: aiScore._id, title: aiScore.fileName || 'CV' }
+                  : null,
                 breakdown,
                 analysis: aiScore.analysis || {},
                 review:
@@ -233,8 +250,16 @@ export class EmployerService {
     return { data };
   }
 
-  async updateApplicationStatus(appId: string, status: string) {
-    const app = await this.applicationModel.findById(appId);
+  async updateApplicationStatus(
+    appId: string,
+    status: string,
+    employerId: Types.ObjectId | null,
+  ) {
+    const scope = await this.applicationScope(employerId);
+    const app = await this.applicationModel
+      .findOne({ _id: appId, ...scope })
+      .select('-pdfBuffer')
+      .exec();
     if (!app) {
       this.logger.fail('Cập nhật trạng thái hồ sơ thất bại - không tìm thấy', {
         action: 'update_status',
@@ -256,8 +281,12 @@ export class EmployerService {
     return { success: true };
   }
 
-  async deleteApplication(appId: string) {
-    const app = await this.applicationModel.findById(appId).exec();
+  async deleteApplication(appId: string, employerId: Types.ObjectId | null) {
+    const scope = await this.applicationScope(employerId);
+    const app = await this.applicationModel
+      .findOne({ _id: appId, ...scope })
+      .select('-pdfBuffer')
+      .exec();
     if (!app) {
       this.logger.fail('Xóa hồ sơ thất bại - không tìm thấy', {
         action: 'delete_application',
@@ -284,8 +313,19 @@ export class EmployerService {
     return { success: true };
   }
 
-  async getCandidateProfile(candidateId: string) {
-    const user = await this.userModel.findById(candidateId).select('-password').exec();
+  async getCandidateProfile(
+    candidateId: string,
+    employerId: Types.ObjectId | null,
+  ) {
+    if (employerId !== null) {
+      const scope = await this.applicationScope(employerId);
+      if (!(await this.applicationModel.exists({ candidateId, ...scope })))
+        throw new NotFoundException('Không tìm thấy ứng viên');
+    }
+    const user = await this.userModel
+      .findById(candidateId)
+      .select('-password')
+      .exec();
     if (!user) throw new NotFoundException('Không tìm thấy ứng viên');
     return {
       full_name: user.name || 'Ứng viên ẩn danh',
@@ -299,14 +339,19 @@ export class EmployerService {
     };
   }
 
-  async bulkDeleteApplications(ids: string[]) {
-    // Tìm các hồ sơ chưa bị archive để tính toán trừ số lượng cho các job
-    const appsToArchive = await this.applicationModel
-      .find({
-        _id: { $in: ids },
-        isArchivedByEmployer: { $ne: true },
-      })
+  async bulkDeleteApplications(
+    ids: string[],
+    employerId: Types.ObjectId | null,
+  ) {
+    const scope = await this.applicationScope(employerId);
+    const query = { _id: { $in: ids }, ...scope };
+    const apps = await this.applicationModel
+      .find(query)
+      .select('jobId isArchivedByEmployer')
       .exec();
+    if (apps.length !== new Set(ids).size)
+      throw new NotFoundException('Không tìm thấy hồ sơ');
+    const appsToArchive = apps.filter((app) => !app.isArchivedByEmployer);
 
     // Tính số lượng cần trừ cho mỗi job
     const jobCounts: Record<string, number> = {};
@@ -317,7 +362,7 @@ export class EmployerService {
 
     const result = await this.applicationModel
       .updateMany(
-        { _id: { $in: ids } },
+        { ...query, isArchivedByEmployer: { $ne: true } },
         { $set: { status: 'rejected', isArchivedByEmployer: true } },
       )
       .exec();

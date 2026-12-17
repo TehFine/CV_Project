@@ -1,5 +1,6 @@
+import useCvUploadPolicy from '@/hooks/useCvUploadPolicy'
 import { useState, useEffect } from 'react'
-import { useParams, Link, useNavigate } from 'react-router-dom'
+import { useParams, Link, useLocation, useNavigate } from 'react-router-dom'
 import { MapPin, DollarSign, Clock, BarChart2, Bookmark, Share2, CheckCircle2, Sparkles, ChevronRight, Eye, Users2, Send, FileText, Gift, Lightbulb, Loader2 } from 'lucide-react'
 import Skeleton, { SkeletonCard } from '@/components/ui/Skeleton'
 import { useAuth } from '@/context/AuthContext'
@@ -21,7 +22,12 @@ const LEVEL_BADGE = {
 
 export default function JobDetailPage() {
   const { id } = useParams()
+  return <JobDetail key={id} id={id} />
+}
+
+function JobDetail({ id }) {
   const navigate = useNavigate()
+  const preferredCV = useLocation().state?.cvId
   const { isAuthenticated } = useAuth()
   const [job, setJob] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -31,7 +37,11 @@ export default function JobDetailPage() {
   const [showApply, setShowApply] = useState(false)
   const [coverLetter, setCoverLetter] = useState('')
   const [cvFile, setCvFile] = useState(null)
-  const [hasCV, setHasCV] = useState(false)
+  const policy = useCvUploadPolicy(cvFile, showApply && isAuthenticated)
+  const [scoredCVs, setScoredCVs] = useState([])
+  const [chosenCV, setChosenCV] = useState(null)
+  const initialCV = scoredCVs.find(cv => cv._id === preferredCV) || scoredCVs[0]
+  const selectedCV = cvFile ? '' : (chosenCV ?? initialCV?._id ?? '')
   const [related, setRelated] = useState([])
 
   useEffect(() => {
@@ -71,22 +81,22 @@ export default function JobDetailPage() {
       import('@/services/cvService').then(({ cvService }) => {
         cvService.getScoreHistory().then(cvs => {
           if (cancelled) return
-          const specificCV = cvs?.find(cv => String(cv.jobId?._id || cv.jobId || cv.job_id) === String(id))
-          setHasCV(!!specificCV)
+          const matches = cvs.filter(cv => String(cv.jobId?._id || cv.jobId) === String(id))
+          setScoredCVs(matches)
         }).catch(() => {})
       })
     }
 
     return () => { cancelled = true }
-  }, [id, isAuthenticated])
+  }, [id, isAuthenticated, navigate])
 
   const handleApply = async () => {
     if (!isAuthenticated) { navigate('/login', { state: { from: `/jobs/${id}` } }); return }
-    if (!hasCV && !cvFile) { alert('Vui lòng tải lên CV của bạn để ứng tuyển.'); return }
+    if (!selectedCV && !cvFile) { alert('Vui lòng tải lên CV của bạn để ứng tuyển.'); return }
     
     setApplying(true)
     try {
-      let data = { coverLetter }
+      let data = { coverLetter, cvId: selectedCV }
       if (cvFile) {
         const formData = new FormData()
         formData.append('cv', cvFile)
@@ -294,7 +304,7 @@ export default function JobDetailPage() {
                 </div>
               ))}
 
-              <Link to={`/cv-upload?jobId=${job.id}&jobTitle=${encodeURIComponent(job.title)}`}
+              <Link to={`/cv-upload?jobId=${id}&jobTitle=${encodeURIComponent(job.title)}`}
                 className="flex items-center gap-2.5 mt-4 p-3 bg-[#F5F3FF] border border-[#DDD6FE] rounded-xl hover:bg-[#EDE9FE] transition-colors no-underline group">
                 <Sparkles className="h-4 w-4 text-[#7C3AED] shrink-0" />
                 <div>
@@ -330,27 +340,38 @@ export default function JobDetailPage() {
           </DialogHeader>
           <div className="p-3 bg-[#F5F3FF] border border-[#DDD6FE] rounded-xl text-xs text-[#7C3AED] flex items-center gap-1.5">
             <Lightbulb className="h-4 w-4 shrink-0" />
-            <Link to={`/cv-upload?jobId=${job.id}&jobTitle=${encodeURIComponent(job.title)}`} className="font-bold hover:underline text-[#7C3AED]">Xem mức độ phù hợp</Link> trước để tăng tỷ lệ đậu
+            <Link to={`/cv-upload?jobId=${id}&jobTitle=${encodeURIComponent(job.title)}`} className="font-bold hover:underline text-[#7C3AED]">Xem mức độ phù hợp với tin tuyển dụng</Link>
           </div>
           <div className="space-y-4">
-            {hasCV ? (
-              <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-700 font-medium flex gap-2">
-                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 mt-0.5" />
-                <div>
-                  <p>Hệ thống sẽ tự động đính kèm CV phù hợp nhất của bạn từ các lần phân tích trước.</p>
-                  <p className="text-[11px] opacity-80 mt-1">Gợi ý: Dùng tính năng Xem mức độ phù hợp ở trên để CV ứng tuyển đạt điểm cao nhất.</p>
-                </div>
-              </div>
-            ) : (
+            {scoredCVs.length > 0 && (
               <div className="space-y-1.5">
-                <Label className="text-[#0F172A] font-bold">Tải lên CV (Bắt buộc) <span className="text-red-500">*</span></Label>
+                <Label htmlFor="scored-cv">CV đã chấm cho vị trí này</Label>
+                <select
+                  id="scored-cv"
+                  value={selectedCV}
+                  onChange={event => { setChosenCV(event.target.value); setCvFile(null) }}
+                  className="w-full rounded-lg border border-slate-300 bg-white p-2 text-sm"
+                >
+                  {scoredCVs.map(cv => (
+                    <option key={cv._id} value={cv._id}>
+                      {cv.fileName || cv.cvUrl || 'CV'} · {new Date(cv.createdAt).toLocaleString('vi-VN')}
+                    </option>
+                  ))}
+                  <option value="">Tải lên CV khác</option>
+                </select>
+              </div>
+            )}
+            {!selectedCV && (
+              <div className="space-y-1.5">
+                <Label htmlFor="application-cv">Tải lên CV <span className="text-red-500">*</span></Label>
                 <div className="border border-dashed border-[#CBD5E1] rounded-xl p-4 text-center hover:bg-[#F8FAFC] transition-colors">
-                  <input type="file" accept=".pdf,.doc,.docx" onChange={e => setCvFile(e.target.files[0])} className="text-xs text-slate-500 w-full" />
-                  {!cvFile && <p className="text-[11px] text-[#94A3B8] mt-2">Hỗ trợ PDF, DOC, DOCX (Tối đa 10MB)</p>}
+                  <input id="application-cv" type="file" accept={policy.accept} onChange={e => setCvFile(e.target.files[0])} className="text-xs text-slate-500 w-full" />
+                  {!cvFile && <p className="text-[11px] text-slate-600 mt-2">{policy.hint}</p>}
+                  {policy.fileError && <p role="alert" className="mt-2 text-xs text-red-600">{policy.fileError}</p>}
                 </div>
               </div>
             )}
-            
+
             <div className="space-y-1.5">
               <Label className="text-[#0F172A] font-bold">Thư giới thiệu (Tuỳ chọn)</Label>
               <Textarea rows={4} placeholder="Viết vài câu giới thiệu bản thân..." value={coverLetter} onChange={e => setCoverLetter(e.target.value)} />
@@ -358,7 +379,7 @@ export default function JobDetailPage() {
           </div>
           <DialogFooter className="gap-2">
             <Button variant="outline" onClick={() => setShowApply(false)}>Hủy</Button>
-            <Button onClick={handleApply} disabled={applying} className="bg-[#1549B8] hover:bg-[#1240A0] gap-2">
+            <Button onClick={handleApply} disabled={applying || !!policy.fileError || (!selectedCV && !cvFile)} className="bg-[#1549B8] hover:bg-[#1240A0] gap-2">
               {applying ? <><Loader2 className="h-4 w-4 animate-spin" /> Đang xử lý...</> : <><Send className="h-4 w-4" /> Xác nhận ứng tuyển</>}
             </Button>
           </DialogFooter>

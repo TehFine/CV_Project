@@ -339,7 +339,7 @@ export default function AdminLayout() {
             window.removeEventListener('focus', handleFocus);
             window.removeEventListener("storage", handleStorage);
         };
-    }, [fetchNotifications, location.pathname]);
+    }, [fetchNotifications, fetchPendingJobsCount, location.pathname]);
 
     const handleMarkRead = async (id) => {
         const updated = notifications.map(n => n.id === id ? { ...n, unread: false } : n)

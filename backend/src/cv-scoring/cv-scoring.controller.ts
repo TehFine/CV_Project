@@ -1,3 +1,4 @@
+import { cvUploadOptions, uploadPolicy } from './services/cv-upload-policy';
 import {
   Controller,
   Post,
@@ -15,201 +16,152 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { CvScoringService } from './cv-scoring.service';
+import { CvScoringService, type ScoreActor } from './cv-scoring.service';
 import { JobsService } from '../jobs/jobs.service';
-import { JobDocument } from '../jobs/schemas/job.schema';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
-import { Response } from 'express';
-import * as fs from 'fs';
-import * as path from 'path';
+import type { Response } from 'express';
+import {
+  documentMime,
+  validateUpload,
+} from './services/cv-document-parser.service';
+
+import { isObjectIdOrHexString } from 'mongoose';
+
+type AuthenticatedRequest = { user: ScoreActor };
+
+function validId(id: string) {
+  if (!isObjectIdOrHexString(id))
+    throw new BadRequestException('Mã hồ sơ hoặc công việc không hợp lệ.');
+  return id;
+}
 
 @Controller('cv-scoring')
+@UseGuards(JwtAuthGuard)
 export class CvScoringController {
   constructor(
     private readonly cvScoringService: CvScoringService,
     private readonly jobsService: JobsService,
   ) {}
 
-  // ─── Validation helper ─────────────────────────────────────────────
-
   private async validateAiEnabled() {
     const settings = await this.cvScoringService.getAiSettings();
-    if (!settings.cvScoreEnabled) {
-      throw new BadRequestException(
-        'Tính năng chấm điểm CV hiện đang bị tắt trong cài đặt hệ thống.',
-      );
-    }
+    if (!settings.cvScoreEnabled)
+      throw new BadRequestException('Tính năng chấm điểm CV hiện đang bị tắt.');
     return settings;
   }
 
-  private validateFile(
-    file: Express.Multer.File,
-    settings: { maxFileSizeMB: number; supportedFormats: string[] },
-  ) {
-    const maxBytes = settings.maxFileSizeMB * 1024 * 1024;
-    if (file.size > maxBytes) {
-      throw new BadRequestException(
-        `Dung lượng file vượt quá giới hạn ${settings.maxFileSizeMB}MB.`,
-      );
-    }
-    const ext = file.originalname.split('.').pop()?.toLowerCase();
-    if (!ext || !settings.supportedFormats.includes(ext)) {
-      throw new BadRequestException(
-        `Định dạng file không được hỗ trợ. Các định dạng: ${settings.supportedFormats.join(', ')}`,
-      );
-    }
-  }
-
-  @Get('view/:id')
-  @UseGuards(JwtAuthGuard)
-  async viewCv(@Param('id') id: string, @Req() req: any, @Res() res: any) {
-    let score = await this.cvScoringService.findScoreById(id);
-    if (!score || !score.pdfBuffer) {
-      score = await this.cvScoringService.findScoreByCvUrl(id);
-    }
-
-    if (!score || !score.pdfBuffer) {
-      throw new NotFoundException(
-        'Không tìm thấy file CV của ứng viên trong cơ sở dữ liệu.',
-      );
-    }
-
-    const hasAccess = await this.cvScoringService.checkCvAccessPermission(
-      score,
-      req.user,
-    );
-    if (!hasAccess) {
-      throw new ForbiddenException('Bạn không có quyền truy cập file CV này.');
-    }
-
-    res.setHeader('Content-Type', 'application/pdf');
-    res.send(score.pdfBuffer);
-  }
-
-  @Post('score/:jobId')
-  @UseGuards(JwtAuthGuard)
-  @UseInterceptors(FileInterceptor('cv'))
-  async scoreCv(
-    @Param('jobId') jobId: string,
-    @UploadedFile() file: Express.Multer.File,
-    @Body('candidateId') candidateId?: string,
-  ) {
-    const settings = await this.validateAiEnabled();
-
-    // Check daily score limit for the employer (req.user is the admin/employer doing the scoring)
-    // Note: candidateId here is the target candidate being scored, not the requester
-
-    let pdfBuffer: Buffer | undefined = undefined;
-
-    if (file) {
-      this.validateFile(file, settings);
-      pdfBuffer = file.buffer;
-    } else if (candidateId) {
-      const dbBuffer = await this.cvScoringService.getCandidatePdfBuffer(
-        jobId,
-        candidateId,
-      );
-      if (dbBuffer) pdfBuffer = dbBuffer;
-    }
-
-    if (!pdfBuffer) {
-      throw new BadRequestException(
-        'Không tìm thấy file CV hiện tại của ứng viên. Vui lòng tải lên file CV (PDF) mới.',
-      );
-    }
-
-    const job = await this.jobsService.findOne(jobId);
-    if (!job) {
-      throw new BadRequestException('Không tìm thấy công việc');
-    }
-
-    const result = await this.cvScoringService.scoreCV(
-      pdfBuffer,
-      job as any,
-      candidateId,
-    );
+  @Get('upload-policy')
+  async getUploadPolicy() {
+    const settings = await this.cvScoringService.getAiSettings();
     return {
-      success: true,
-      data: result,
+      ...uploadPolicy(settings),
+      cvScoreEnabled: settings.cvScoreEnabled,
     };
   }
 
+  @Get('view/:id')
+  async viewCv(
+    @Param('id') id: string,
+    @Req() req: AuthenticatedRequest,
+    @Res() res: Response,
+  ) {
+    const score = await this.cvScoringService.getScoreById(
+      validId(id),
+      req.user,
+      true,
+    );
+    if (!score.pdfBuffer)
+      throw new NotFoundException('Không tìm thấy file CV.');
+    res
+      .set('Cache-Control', 'private, no-store')
+      .type(score.mimeType || documentMime(score.pdfBuffer))
+      .send(score.pdfBuffer);
+  }
+
+  @Get('application/:id')
+  async viewApplication(
+    @Param('id') id: string,
+    @Req() req: AuthenticatedRequest,
+    @Res() res: Response,
+  ) {
+    const document = await this.cvScoringService.viewApplication(
+      validId(id),
+      req.user,
+    );
+    res
+      .set('Cache-Control', 'private, no-store')
+      .type(document.mimeType)
+      .send(document.buffer);
+  }
+
+  @Post('score/:jobId')
+  @UseInterceptors(FileInterceptor('cv', cvUploadOptions))
+  async scoreCv(
+    @Param('jobId') jobId: string,
+    @UploadedFile() file: Express.Multer.File,
+    @Req() req: AuthenticatedRequest,
+    @Body('candidateId') candidateId?: string,
+  ) {
+    const settings = await this.validateAiEnabled();
+    const job = await this.jobsService.findForScoring(validId(jobId));
+    if (
+      req.user.role !== 'admin' &&
+      (req.user.role !== 'employer' ||
+        String(job.employerId) !== String(req.user._id))
+    )
+      throw new ForbiddenException();
+    if (file) validateUpload(file, settings);
+    if (candidateId) validId(candidateId);
+    const data = await this.cvScoringService.scoreCV(job, candidateId, file);
+    return { success: true, data };
+  }
+
   @Post('candidate-score')
-  @UseGuards(JwtAuthGuard)
-  @UseInterceptors(FileInterceptor('cv'))
+  @UseInterceptors(FileInterceptor('cv', cvUploadOptions))
   async scoreCandidateCv(
     @UploadedFile() file: Express.Multer.File,
-    @Req() req: any,
+    @Req() req: AuthenticatedRequest,
     @Body('target_position') targetPosition?: string,
     @Body('jobId') jobId?: string,
   ) {
-    try {
-      const settings = await this.validateAiEnabled();
-
-      if (!file) {
-        throw new BadRequestException('Vui lòng tải lên file CV');
-      }
-
-      // Fix Vietnamese font encoding issue caused by multer using latin1 by default
-      file.originalname = Buffer.from(file.originalname, 'latin1').toString(
-        'utf8',
-      );
-
-      this.validateFile(file, settings);
-
-      // Check daily score limit
-      if (req.user) {
-        const limit = await this.cvScoringService.checkDailyScoreLimit(
-          req.user._id || req.user.id,
-        );
-        if (!limit.allowed) {
-          throw new BadRequestException(
-            `Bạn đã đạt giới hạn ${limit.limit} lượt chấm điểm CV trong ngày hôm nay. Vui lòng quay lại vào ngày mai.`,
-          );
-        }
-      }
-
-      let jobContext: JobDocument | undefined = undefined;
-      if (jobId) {
-        const found = await this.jobsService.findOne(jobId);
-        if (found) jobContext = found as JobDocument;
-      }
-
-      const userId = req.user?.id || req.user?._id;
-      const result = await this.cvScoringService.scoreCandidateCV(
-        file.buffer,
-        file.originalname,
-        targetPosition,
-        jobContext,
-        userId,
-      );
-      return result;
-    } catch (error) {
-      throw new BadRequestException(error.message || 'Lỗi khi phân tích CV');
+    if (req.user.role !== 'candidate') throw new ForbiddenException();
+    if (targetPosition !== undefined && typeof targetPosition !== 'string') {
+      throw new BadRequestException('Vị trí ứng tuyển không hợp lệ.');
     }
+    const settings = await this.validateAiEnabled();
+    if (!file) throw new BadRequestException('Vui lòng tải lên file CV');
+    validateUpload(file, settings);
+    const userId = String(req.user._id);
+    const job = jobId
+      ? await this.jobsService.findForScoring(validId(jobId))
+      : undefined;
+    return this.cvScoringService.scoreCandidateCV(
+      file.buffer,
+      file.originalname,
+      targetPosition,
+      job,
+      userId,
+    );
   }
 
   @Get('history')
-  @UseGuards(JwtAuthGuard)
-  async getHistory(@Req() req: any) {
-    return this.cvScoringService.getHistory(req.user._id);
+  getHistory(@Req() req: AuthenticatedRequest) {
+    return this.cvScoringService.getHistory(String(req.user._id));
   }
 
   @Get('scores/:id')
-  @UseGuards(JwtAuthGuard)
-  async getScoreById(@Param('id') id: string) {
-    const score = await this.cvScoringService.getScoreById(id);
-    if (!score)
-      throw new NotFoundException('Không tìm thấy kết quả chấm điểm CV');
-    return score;
+  getScoreById(@Param('id') id: string, @Req() req: AuthenticatedRequest) {
+    return this.cvScoringService.getScoreById(validId(id), req.user);
   }
 
   @Delete('scores/:id')
-  @UseGuards(JwtAuthGuard)
-  async deleteScoreById(@Param('id') id: string) {
-    const deleted = await this.cvScoringService.deleteScoreById(id);
-    if (!deleted)
+  async deleteScoreById(
+    @Param('id') id: string,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    if (!(await this.cvScoringService.deleteScoreById(validId(id), req.user))) {
       throw new NotFoundException('Không tìm thấy kết quả chấm điểm CV');
+    }
     return { message: 'Đã xóa kết quả chấm điểm CV thành công' };
   }
 }

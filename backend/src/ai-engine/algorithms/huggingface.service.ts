@@ -1,43 +1,18 @@
-/**
- * huggingface.service.ts
- * ─────────────────────────────────────────────────────────────────────
- * Service giao tiếp với Python AI Sidecar (port 8001).
- *
- * Cung cấp 2 chức năng từ HuggingFace models:
- *   1. Semantic Similarity  — all-MiniLM-L6-v2 (cosine similarity CV vs JD)
- *   2. Skill NER Extraction — yashpwr/resume-ner-bert-v2 (25 entity types)
- *
- * Graceful fallback: nếu sidecar không chạy → trả về null, NestJS pipeline
- * vẫn hoạt động bình thường với các thuật toán rule-based.
- * ─────────────────────────────────────────────────────────────────────────
- */
+import { SKILL_ALT_FORMS } from '../../cv-scoring/constants/knowledge-base';
 import { Injectable, Logger } from '@nestjs/common';
-
-// ─── Types từ Python sidecar ──────────────────────────────────────────────
-export interface HuggingFaceSkillEntity {
-  word: string;
-  entity_group: string;
-  score: number;
-}
+import { isScore } from '../scoring/scoring-calculator';
+import type { ModelStatus, ScoringMetadata } from '../scoring/scoring.types';
 
 export interface HuggingFaceAnalysis {
-  // Semantic similarity (all-MiniLM-L6-v2)
-  semantic_score: number;        // 0.0–1.0
-  semantic_score_100: number;    // 0–100
+  semantic_score_100: number | null;
+  skill_match_score: number | null;
+  semantic_status: ModelStatus;
+  ner_status: ModelStatus;
   semantic_model: string;
-
-  // Skill NER (resume-ner-bert-v2)
-  extracted_skills: string[];
-  extracted_entities: HuggingFaceSkillEntity[];
   ner_model: string;
-
-  // Combined
-  skill_match_score: number;     // 0–100
+  extracted_skills: string[];
   top_missing_skills: string[];
-
-  // Availability flags
-  embedding_available: boolean;
-  ner_available: boolean;
+  processing?: ScoringMetadata['processing'];
 }
 
 export interface SidecarHealth {
@@ -47,130 +22,137 @@ export interface SidecarHealth {
   version: string;
 }
 
-// ─── Service ──────────────────────────────────────────────────────────────
+function status(value: unknown, loaded: unknown, score: unknown): ModelStatus {
+  if (value === 'error' || value === 'skipped' || value === 'unavailable')
+    return value;
+  return value === 'success' && loaded === true && isScore(score)
+    ? 'success'
+    : 'error';
+}
+
+function strings(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value.filter((s): s is string => typeof s === 'string')
+    : [];
+}
+
+export function parseAnalysis(
+  data: Record<string, unknown>,
+): HuggingFaceAnalysis {
+  const semantic = data.semantic_score_100;
+  const skill = data.skill_match_score;
+  const semantic_status = status(
+    data.semantic_status,
+    data.embedding_available,
+    semantic,
+  );
+  const ner_status = status(data.ner_status, data.ner_available, skill);
+  const processing = data.processing as ScoringMetadata['processing'];
+  return {
+    semantic_status,
+    ner_status,
+    semantic_score_100:
+      semantic_status === 'success' && isScore(semantic) ? semantic : null,
+    skill_match_score:
+      ner_status === 'success' && isScore(skill) ? skill : null,
+    semantic_model:
+      typeof data.semantic_model === 'string' ? data.semantic_model : '',
+    ner_model: typeof data.ner_model === 'string' ? data.ner_model : '',
+    extracted_skills: strings(data.extracted_skills),
+    top_missing_skills: strings(data.top_missing_skills),
+    processing:
+      processing &&
+      [
+        processing.cv_chunks,
+        processing.jd_chunks,
+        processing.duration_ms,
+      ].every(Number.isFinite) &&
+      typeof processing.truncated === 'boolean'
+        ? {
+            cv_chunks: processing.cv_chunks,
+            jd_chunks: processing.jd_chunks,
+            ner_chunks: Number.isFinite(processing.ner_chunks)
+              ? processing.ner_chunks
+              : undefined,
+            duration_ms: processing.duration_ms,
+            truncated: processing.truncated,
+          }
+        : undefined,
+  };
+}
+
 @Injectable()
 export class HuggingFaceService {
   private readonly logger = new Logger(HuggingFaceService.name);
-  private readonly SIDECAR_URL = 'http://localhost:8001';
-  private readonly TIMEOUT_MS = 15000; // 15s timeout (NER có thể chậm)
+  private readonly url = (
+    process.env.AI_SIDECAR_URL || 'http://127.0.0.1:8001'
+  ).replace(/\/$/, '');
+  private readonly timeout =
+    Number(process.env.AI_SIDECAR_TIMEOUT_MS) > 0
+      ? Number(process.env.AI_SIDECAR_TIMEOUT_MS)
+      : 15000;
 
-  /**
-   * Gọi /analyze endpoint của Python sidecar.
-   * Trả về null nếu sidecar không khả dụng (graceful fallback).
-   */
   async analyze(
     cvText: string,
     jdText?: string,
     targetRole?: string,
+    requiredSkills: string[] = [],
+    includeNer = true,
   ): Promise<HuggingFaceAnalysis | null> {
+    if (process.env.AI_SIDECAR_ENABLED === 'false') return null;
+    const start = Date.now();
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), this.timeout);
     try {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), this.TIMEOUT_MS);
-
-      const response = await fetch(`${this.SIDECAR_URL}/analyze`, {
+      const response = await fetch(this.url + '/analyze', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          cv_text: cvText.substring(0, 3000), // giới hạn để tránh timeout
-          jd_text: jdText?.substring(0, 1500) ?? null,
+          cv_text: cvText,
+          jd_text: jdText || null,
+          include_ner: includeNer,
           target_role: targetRole ?? null,
+          required_skills: requiredSkills,
+          skill_aliases: SKILL_ALT_FORMS,
         }),
         signal: controller.signal,
       });
-
-      clearTimeout(timeoutId);
-
       if (!response.ok) {
-        const err = await response.text();
-        this.logger.warn(`HuggingFace sidecar trả lỗi ${response.status}: ${err}`);
+        this.logger.warn('AI fallback HTTP ' + response.status);
         return null;
       }
-
-      const data = (await response.json()) as HuggingFaceAnalysis;
+      const data = parseAnalysis(
+        (await response.json()) as Record<string, unknown>,
+      );
       this.logger.log(
-        `✅ HuggingFace analysis: semantic=${data.semantic_score_100}/100, ` +
-        `skills=${data.extracted_skills.length}, skill_match=${data.skill_match_score}/100`,
+        'Semantic=' +
+          data.semantic_status +
+          ' NER=' +
+          data.ner_status +
+          ' ms=' +
+          (Date.now() - start),
       );
       return data;
-    } catch (err: any) {
-      if (err?.name === 'AbortError') {
-        this.logger.warn('⏱️ HuggingFace sidecar timeout (15s) — bỏ qua, dùng fallback');
-      } else {
-        this.logger.warn(
-          `⚠️ HuggingFace sidecar không khả dụng (${err?.message ?? err}) — bỏ qua, pipeline vẫn hoạt động`,
-        );
-      }
+    } catch {
+      this.logger.warn(
+        controller.signal.aborted
+          ? 'AI fallback (timeout)'
+          : 'AI fallback (connection or invalid response)',
+      );
       return null;
+    } finally {
+      clearTimeout(timer);
     }
   }
 
-  /**
-   * Kiểm tra sidecar có đang chạy không.
-   */
   async checkHealth(): Promise<SidecarHealth | null> {
     try {
-      const response = await fetch(`${this.SIDECAR_URL}/health`, {
+      const response = await fetch(this.url + '/health', {
         signal: AbortSignal.timeout(3000),
       });
-      if (!response.ok) return null;
-      return (await response.json()) as SidecarHealth;
+      return response.ok ? ((await response.json()) as SidecarHealth) : null;
     } catch {
       return null;
     }
-  }
-
-  /**
-   * Blend điểm từ HuggingFace vào score tổng thể.
-   * 
-   * Công thức:
-   *   finalScore = ruleBasedScore * (1 - hfWeight) + hfScore * hfWeight
-   * 
-   * Nếu chỉ có embedding (không có NER) → weight thấp hơn.
-   * Nếu có cả 2 model → weight cao hơn.
-   */
-  blendScore(
-    ruleBasedScore: number,
-    hfAnalysis: HuggingFaceAnalysis | null,
-  ): {
-    finalScore: number;
-    hfContribution: number;
-    blendDetails: {
-      ruleBasedScore: number;
-      semanticScore: number;
-      skillMatchScore: number;
-      hfWeight: number;
-    } | null;
-  } {
-    if (!hfAnalysis) {
-      return {
-        finalScore: ruleBasedScore,
-        hfContribution: 0,
-        blendDetails: null,
-      };
-    }
-
-    // Trọng số blend tùy theo model nào đang available
-    const bothModels = hfAnalysis.embedding_available && hfAnalysis.ner_available;
-    const hfWeight = bothModels ? 0.30 : 0.20; // 30% nếu cả 2, 20% nếu chỉ embedding
-
-    // HF composite score = trung bình semantic + skill_match
-    const hfCompositeScore = bothModels
-      ? (hfAnalysis.semantic_score_100 + hfAnalysis.skill_match_score) / 2
-      : hfAnalysis.semantic_score_100;
-
-    const finalScore = Math.round(
-      ruleBasedScore * (1 - hfWeight) + hfCompositeScore * hfWeight,
-    );
-
-    return {
-      finalScore: Math.max(0, Math.min(100, finalScore)),
-      hfContribution: Math.round(hfCompositeScore * hfWeight),
-      blendDetails: {
-        ruleBasedScore,
-        semanticScore: hfAnalysis.semantic_score_100,
-        skillMatchScore: hfAnalysis.skill_match_score,
-        hfWeight,
-      },
-    };
   }
 }

@@ -152,7 +152,7 @@ export class AdminController {
   @Patch('settings/:section')
   updateSettings(
     @Param('section') section: string,
-    @Body() data: any,
+    @Body() data: Record<string, unknown>,
   ): Promise<any> {
     return this.adminService.updateSettings(section, data);
   }

@@ -1,15 +1,18 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Schema as MongooseSchema } from 'mongoose';
+import { Document, Schema as MongooseSchema, Types } from 'mongoose';
 
 export type JobDocument = Job & Document;
 
 @Schema({ timestamps: true })
 export class Job {
+  declare readonly createdAt: Date;
+  declare readonly updatedAt: Date;
+
   @Prop({ required: true })
   title: string;
 
   @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'User', required: true })
-  employerId: MongooseSchema.Types.ObjectId;
+  employerId: Types.ObjectId;
 
   @Prop({ required: true })
   companyName: string;

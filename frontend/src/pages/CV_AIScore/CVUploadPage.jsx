@@ -1,6 +1,9 @@
-import { useState, useRef, useCallback } from 'react'
+import useCvUploadPolicy from '@/hooks/useCvUploadPolicy'
+import { lazy, Suspense, useState, useRef, useCallback } from 'react'
 import { useSearchParams, Link } from 'react-router-dom'
-import { Radar, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, ResponsiveContainer, Tooltip as RechartsTooltip } from 'recharts'
+import { scoreColor as catColor, radarData } from '@/lib/scoring'
+import LoadBoundary from '@/components/LoadBoundary'
+import ScoreExplanation from '@/components/ScoreExplanation'
 import { Upload, Sparkles, FileText, X, ArrowRight, CheckCircle2, AlertCircle, Target, Briefcase, Radar as RadarIcon, BarChart2, Lightbulb, Rocket, GraduationCap, Search, Lock, Loader2, MapPin, DollarSign } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -13,20 +16,16 @@ import { jobService } from '@/services/jobService'
 import { cn } from '@/lib/utils'
 import ScoreRing from '@/components/ui/ScoreRing'
 
-function ScoreResult({ result, onReset }) {
+const ScoreRadar = lazy(() => import('@/components/ScoreRadar'))
+
+function ScoreResult({ result, onReset, jobId }) {
   const [fetchingJobs, setFetchingJobs] = useState(false)
   const [recommendedJobs, setRecommendedJobs] = useState(null)
   const [matchedJobs, setMatchedJobs] = useState(false)
   const [errorFetching, setErrorFetching] = useState('')
 
   const gradeColor = { A: 'success', B: 'new', C: 'warning', D: 'destructive' }[result.grade] || 'secondary'
-  const catColor = pct => pct >= 80 ? '#10B981' : pct >= 65 ? '#3B82F6' : pct >= 50 ? '#F59E0B' : '#EF4444'
-
-  const chartData = result.categories.map(c => ({
-    subject: c.label,
-    A: c.score,
-    fullMark: 100
-  }))
+  const chartData = radarData(result)
 
   // Derive keyword fallback logic if recommended_roles is empty
   let derivedKeyword = '';
@@ -89,7 +88,7 @@ function ScoreResult({ result, onReset }) {
               <div className="w-full">
                 <p className="text-violet-300 text-xs font-bold uppercase tracking-wide mb-2">Kết quả phân tích AI</p>
                 <h2 className="text-white text-2xl font-black mb-3 leading-snug flex items-center justify-center gap-2">
-                  {result.overall >= 85 ? <><Sparkles className="h-6 w-6 text-yellow-400" /> CV rất ấn tượng!</> : result.overall >= 70 ? <><CheckCircle2 className="h-6 w-6 text-emerald-400" /> CV tốt, còn cải thiện được</> : <><Target className="h-6 w-6 text-amber-400" /> CV cần được cải thiện thêm</>}
+                  {result.overall >= 80 ? <><Sparkles className="h-6 w-6 text-yellow-400" /> CV rất ấn tượng!</> : result.overall >= 65 ? <><CheckCircle2 className="h-6 w-6 text-emerald-400" /> CV tốt, còn cải thiện được</> : <><Target className="h-6 w-6 text-amber-400" /> CV cần được cải thiện thêm</>}
                 </h2>
                 <p className="text-slate-400 text-sm mb-5 truncate px-2">{result.fileName}</p>
 
@@ -104,8 +103,15 @@ function ScoreResult({ result, onReset }) {
             </div>
           </Card>
           <div className="flex flex-col sm:flex-row lg:flex-col gap-3">
+            {jobId && (
+              <Button asChild size="lg" className="w-full">
+                <Link to={`/jobs/${jobId}`} state={{ cvId: result.id }}>
+                  Ứng tuyển với CV này <ArrowRight className="h-4 w-4" />
+                </Link>
+              </Button>
+            )}
             <Button variant="outline" size="lg" onClick={onReset} className="w-full gap-2 justify-center">
-              <Upload className="h-4 w-4" />Upload CV khác
+              <Upload className="h-4 w-4" />Tải CV khác lên
             </Button>
             <Button size="lg" onClick={handleFindJobs} disabled={fetchingJobs} className="w-full gap-2 justify-center">
               {fetchingJobs ? (
@@ -121,6 +127,7 @@ function ScoreResult({ result, onReset }) {
 
         {/* Right Column - Scrollable Details */}
         <div className="lg:col-span-7 space-y-5">
+          <ScoreExplanation result={result} />
           {/* Visual Chart */}
           <Card className="shadow-md">
             <CardContent className="p-6 md:p-8">
@@ -128,15 +135,7 @@ function ScoreResult({ result, onReset }) {
                 <RadarIcon className="h-5 w-5 text-primary" /> Phân tích tổng quan
               </h3>
               <div className="h-[320px] w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <RadarChart cx="50%" cy="50%" outerRadius="75%" data={chartData}>
-                    <PolarGrid stroke="#e2e8f0" />
-                    <PolarAngleAxis dataKey="subject" tick={{ fill: '#64748b', fontSize: 13, fontWeight: 600 }} />
-                    <PolarRadiusAxis angle={30} domain={[0, 100]} tick={false} axisLine={false} />
-                    <Radar name="Điểm số" dataKey="A" stroke="#8b5cf6" strokeWidth={2} fill="#8b5cf6" fillOpacity={0.4} />
-                    <RechartsTooltip contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }} />
-                  </RadarChart>
-                </ResponsiveContainer>
+                <LoadBoundary><Suspense fallback={<p>Đang tải biểu đồ…</p>}><ScoreRadar data={chartData} /></Suspense></LoadBoundary>
               </div>
             </CardContent>
           </Card>
@@ -309,10 +308,11 @@ export default function CVUploadPage() {
   const [error, setError] = useState('')
   const [dragging, setDragging] = useState(false)
   const inputRef = useRef()
+  const policy = useCvUploadPolicy(file)
+  const warning = policy.scoringError || policy.fileError || error
 
   const handleFile = useCallback(f => {
-    if (!f.name.match(/\.(pdf|doc|docx)$/i)) { setError('Chỉ hỗ trợ PDF, DOC, DOCX'); return }
-    if (f.size > 10 * 1024 * 1024) { setError('File không vượt quá 10MB'); return }
+    if (!f) return
     setFile(f); setError('')
   }, [])
 
@@ -323,7 +323,7 @@ export default function CVUploadPage() {
   }, [handleFile])
 
   const handleSubmit = async () => {
-    if (!file) return
+    if (!file || policy.scoringError || policy.fileError) return
     setStatus('uploading'); setProgress(0)
     try {
       const res = await cvService.scoreCV(file, { targetPosition: targetPos, jobId, jobTitle: paramJobTitle }, setProgress)
@@ -343,22 +343,14 @@ export default function CVUploadPage() {
             {jobId ? 'Xem mức độ phù hợp' : 'Phân tích CV bằng AI'}
           </h1>
           <p className="text-slate-300 max-w-md mx-auto">
-            {jobId ? `So sánh 1:1 CV của bạn với công việc: ${paramJobTitle}` : 'Upload CV và nhận phân tích chi tiết trong 30 giây — Hoàn toàn miễn phí'}
+            {jobId ? `So sánh 1:1 CV của bạn với công việc: ${paramJobTitle}` : 'Tải CV lên để xem điểm, kỹ năng và những phần cần cải thiện.'}
           </p>
-          <div className="flex justify-center gap-8 mt-6">
-            {[['50K+', 'CV đã chấm'], ['30s', 'Tốc độ AI'], ['5', 'Tiêu chí'], ['100%', 'Miễn phí']].map(([v, l]) => (
-              <div key={l} className="text-center">
-                <div className="text-xl font-black text-white">{v}</div>
-                <div className="text-xs text-slate-400">{l}</div>
-              </div>
-            ))}
-          </div>
         </div>
       </div>
 
       <div className="max-w-[1400px] mx-auto px-4 sm:px-6">
         {status === 'result' ? (
-          <ScoreResult result={result} onReset={reset} />
+          <ScoreResult result={result} onReset={reset} jobId={jobId} />
         ) : (
           <div className="max-w-xl mx-auto space-y-4">
             {status === 'uploading' ? (
@@ -373,7 +365,7 @@ export default function CVUploadPage() {
                     <div className="h-full rounded-full bg-linear-to-r from-primary to-violet-500 transition-all duration-300" style={{ width: `${progress}%` }} />
                   </div>
                   <p className="text-sm font-semibold text-violet-600">{progress}%</p>
-                  <p className="text-xs text-muted-foreground mt-2">Thường mất khoảng 30 giây...</p>
+                  <p className="text-xs text-muted-foreground mt-2">Đang kiểm tra nội dung và kỹ năng…</p>
                 </CardContent>
               </Card>
             ) : (
@@ -389,7 +381,7 @@ export default function CVUploadPage() {
                       onDragLeave={() => setDragging(false)}
                       onClick={() => inputRef.current?.click()}
                     >
-                      <input ref={inputRef} type="file" accept=".pdf,.doc,.docx" onChange={e => e.target.files[0] && handleFile(e.target.files[0])} className="hidden" />
+                      <input ref={inputRef} type="file" accept={policy.accept} onChange={e => { handleFile(e.target.files[0]); e.target.value = '' }} className="hidden" />
                       {file ? (
                         <div className="flex items-center justify-center gap-3 p-3 bg-emerald-50 border border-emerald-200 rounded-lg max-w-xs mx-auto">
                           <FileText className="h-5 w-5 text-emerald-600 shrink-0" />
@@ -408,9 +400,9 @@ export default function CVUploadPage() {
                           </div>
                           <p className="font-bold text-foreground mb-1">{dragging ? 'Thả file vào đây!' : 'Kéo thả CV vào đây'}</p>
                           <p className="text-sm text-muted-foreground mb-3">Hoặc nhấn để chọn từ máy tính</p>
-                          <div className="flex justify-center gap-2">
-                            {['PDF', 'DOC', 'DOCX'].map(f => <Badge key={f} variant="outline" className="text-xs">{f}</Badge>)}
-                            <span className="text-xs text-muted-foreground self-center">· Tối đa 10MB</span>
+                          <div className="flex flex-wrap justify-center gap-2">
+                            {policy.supportedFormats.map(f => <Badge key={f} variant="outline" className="text-xs">{f.toUpperCase()}</Badge>)}
+                            <span className="text-xs text-muted-foreground self-center">{policy.supportedFormats.length ? `· Tối đa ${policy.maxFileSizeMB} MB` : policy.hint}</span>
                           </div>
                         </>
                       )}
@@ -426,27 +418,27 @@ export default function CVUploadPage() {
                   </CardContent>
                 </Card>
 
-                {error && (
+                {warning && (
                   <div className="flex items-center gap-2 p-3 bg-destructive/10 border border-destructive/20 rounded-xl text-sm text-destructive">
-                    <AlertCircle className="h-4 w-4 shrink-0" />{error}
+                    <AlertCircle className="h-4 w-4 shrink-0" />{warning}
                   </div>
                 )}
 
-                <Button variant="ai" size="xl" className="w-full gap-2" onClick={handleSubmit} disabled={!file}>
+                <Button variant="ai" size="xl" className="w-full gap-2" onClick={handleSubmit} disabled={!file || !!policy.fileError || !!policy.scoringError}>
                   <Sparkles className="h-5 w-5" /><span>{jobId ? 'Xem mức độ phù hợp' : 'Phân tích CV ngay — Miễn phí'}</span>
                 </Button>
 
-                <p className="text-center text-xs text-muted-foreground"><Lock className="inline-block h-3 w-3 mr-1" /> File được bảo mật và không lưu trữ lâu dài</p>
+                <p className="text-center text-xs text-muted-foreground"><Lock className="inline-block h-3 w-3 mr-1" /> CV và kết quả được lưu trong mục CV của tôi.</p>
 
                 {/* What AI checks */}
                 <Card>
                   <CardContent className="p-5">
-                    <h4 className="font-bold text-sm mb-3">AI đánh giá 5 tiêu chí:</h4>
+                    <h4 className="font-bold text-sm mb-3">Các tiêu chí đánh giá</h4>
                     {[
                       { icon: Target, title: 'Kỹ năng phù hợp', desc: 'So sánh với yêu cầu thị trường' },
                       { icon: Briefcase, title: 'Kinh nghiệm', desc: 'Chất lượng và tính liên quan' },
                       { icon: GraduationCap, title: 'Học vấn & Chứng chỉ', desc: 'Bằng cấp, chứng chỉ chuyên môn' },
-                      { icon: FileText, title: 'Định dạng & Trình bày', desc: 'Bố cục, dễ đọc, chuyên nghiệp' },
+                      { icon: FileText, title: 'Định dạng & Trình bày', desc: 'Cấu trúc và nội dung văn bản trích xuất' },
                       { icon: Search, title: 'Từ khóa & ATS', desc: 'Tối ưu cho hệ thống lọc tự động' },
                     ].map(item => {
                       const IconComp = item.icon

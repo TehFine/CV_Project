@@ -2,10 +2,8 @@ import { useState, useEffect } from 'react'
 import { Download, Eye, Edit3, Save, AlertCircle, X, Loader2, CheckCircle2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
-import { PDFDownloadLink } from '@react-pdf/renderer'
 import { DEFAULT_CV } from './components/constants'
 import { CVPreview } from './components/CVPreview'
-import { CVPDFDocument } from './components/CVPDFDocument'
 import { EditorPanel } from './components/EditorPanel'
 import { authService } from '@/services/authService'
 import { useAuth } from '@/context/AuthContext'
@@ -76,7 +74,7 @@ export default function CVBuilderPage() {
       } catch { /* ignore */ }
     }
     loadSavedCV()
-  }, [isAuthenticated]) // eslint-disable-line
+  }, [isAuthenticated])
 
   // Derived — re-computed on every render, always up to date
   const currentErrors = validateCV(cv)
@@ -102,12 +100,31 @@ export default function CVBuilderPage() {
     }
   }
 
-  const handleExportClick = () => {
+  const [exporting, setExporting] = useState(false)
+  const [exportError, setExportError] = useState('')
+  const handleExportClick = async () => {
     if (!isValid) {
       setShowErrors(true)
       window.scrollTo({ top: 0, behavior: 'smooth' })
+      return
     }
-    // If valid, PDFDownloadLink renders and handles the click itself
+    setExporting(true)
+    setExportError('')
+    try {
+      const [{ pdf }, { CVPDFDocument }] = await Promise.all([
+        import('@react-pdf/renderer'), import('./components/CVPDFDocument'),
+      ])
+      const blob = await pdf(<CVPDFDocument cv={cv} />).toBlob()
+      const link = document.createElement('a')
+      link.href = URL.createObjectURL(blob)
+      link.download = 'CV_' + (cv.personal?.name || 'CV') + '.pdf'
+      link.click()
+      setTimeout(() => URL.revokeObjectURL(link.href), 30000)
+    } catch {
+      setExportError('Chưa thể tạo PDF. Bản chỉnh sửa vẫn còn, bạn có thể thử lại.')
+    } finally {
+      setExporting(false)
+    }
   }
 
   const handleCvChange = (newCv) => {
@@ -179,37 +196,16 @@ export default function CVBuilderPage() {
               {saving ? <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Đang lưu...</> : saved ? <><CheckCircle2 className="h-3.5 w-3.5" /> Đã lưu</> : <><Save className="h-3.5 w-3.5" />Lưu</>}
             </Button>
 
-            {/* Export button — always re-checks current cv state */}
-            {isValid ? (
-              <PDFDownloadLink
-                document={<CVPDFDocument cv={cv} />}
-                fileName={`CV_${cv.personal?.name || 'CV'}.pdf`}
-                className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-[#1549B8] hover:bg-[#1240A0] text-white no-underline cursor-pointer transition-colors"
-              >
-                {({ loading }) => (
-                  <>
-                    <Download className="h-3.5 w-3.5" />
-                    {loading ? <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Đang tạo...</> : 'Xuất PDF'}
-                  </>
-                )}
-              </PDFDownloadLink>
-            ) : (
-              <button
-                onClick={handleExportClick}
-                className={cn(
-                  'inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors',
-                  showErrors
-                    ? 'bg-red-100 text-red-600 border border-red-300 hover:bg-red-200'
-                    : 'bg-[#1549B8] hover:bg-[#1240A0] text-white'
-                )}
-              >
-                <Download className="h-3.5 w-3.5" />                  {showErrors ? <><AlertCircle className="h-3.5 w-3.5" />{currentErrors.length} thiếu</> : 'Xuất PDF'}
-              </button>
-            )}
+            <Button size="sm" onClick={handleExportClick} disabled={exporting}
+              variant={showErrors && !isValid ? 'destructive' : 'default'} className="gap-1.5 text-xs">
+              {exporting ? <Loader2 className="size-4 animate-spin" /> : <Download className="size-4" />}
+              {exporting ? 'Đang tạo…' : showErrors && !isValid ? currentErrors.length + ' mục thiếu' : 'Xuất PDF'}
+            </Button>
           </div>
         </div>
       </div>
 
+      {exportError && <p role="alert" className="px-4 py-2 text-center text-sm text-red-700">{exportError}</p>}
       {/* Content area */}
       <div className="container-app py-5 px-4 md:px-6">
         {/* View toggle - show on mobile too */}

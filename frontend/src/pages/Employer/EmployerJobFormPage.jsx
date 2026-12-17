@@ -74,7 +74,7 @@ export default function EmployerJobFormPage() {
       })
       setLoading(false)
     })
-  }, [id])
+  }, [id, isEdit, user?.companyName])
 
   const set = (key, val) => {
     setForm(f => ({ ...f, [key]: val }))

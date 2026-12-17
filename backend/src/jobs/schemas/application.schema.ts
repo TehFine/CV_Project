@@ -1,15 +1,18 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, Schema as MongooseSchema } from 'mongoose';
+import { Document, Schema as MongooseSchema, Types } from 'mongoose';
 
 export type ApplicationDocument = Application & Document;
 
 @Schema({ timestamps: true })
 export class Application {
+  declare readonly createdAt: Date;
+  declare readonly updatedAt: Date;
+
   @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Job', required: true })
-  jobId: MongooseSchema.Types.ObjectId;
+  jobId: Types.ObjectId;
 
   @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'User', required: true })
-  candidateId: MongooseSchema.Types.ObjectId;
+  candidateId: Types.ObjectId;
 
   @Prop()
   coverLetter: string;
@@ -24,10 +27,16 @@ export class Application {
   status: string;
 
   @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'CvScore' })
-  aiScoreId: MongooseSchema.Types.ObjectId;
+  aiScoreId: Types.ObjectId;
+
+  @Prop()
+  scoreFromUpload?: boolean;
 
   @Prop({ default: false })
   isArchivedByEmployer: boolean;
+
+  @Prop()
+  fileName?: string;
 
   @Prop({ type: Buffer, required: false })
   pdfBuffer?: Buffer;

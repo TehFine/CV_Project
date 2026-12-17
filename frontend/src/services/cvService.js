@@ -1,3 +1,4 @@
+import { gradeFor } from '@/lib/scoring'
 import api from './api'
 
 const USE_MOCK = import.meta.env.VITE_USE_MOCK === 'true';
@@ -54,8 +55,7 @@ function generateMockScore(fileName) {
     id: 'cv_score_' + Date.now(),
     fileName,
     overall,
-    grade: overall >= 85 ? 'A' : overall >= 70 ? 'B' : overall >= 55 ? 'C' : 'D',
-    gradeLabel: overall >= 85 ? 'Tốt' : overall >= 70 ? 'Khá' : overall >= 55 ? 'Trung bình' : 'Yếu',
+    ...gradeFor({ overall }),
     level_assessment: overall >= 80 ? 'Senior' : overall >= 65 ? 'Middle' : 'Junior',
     extracted_experience_years: overall >= 80 ? 5.5 : overall >= 65 ? 2.5 : 1.0,
     project_quality: 'Dự án thực tế tốt, có áp dụng công nghệ hiện đại. Cần nêu rõ hơn vai trò cá nhân.',
@@ -101,7 +101,7 @@ export const cvService = {
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest()
       const token = localStorage.getItem('nexcv_token')
-      const BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000/api'
+      const BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000/api'
 
       xhr.upload.addEventListener('progress', (e) => {
         if (e.lengthComputable) onProgress?.(Math.round((e.loaded / e.total) * 100))

@@ -35,7 +35,7 @@ export default function AdminSettingsPage() {
       errors['site.contactPhone'] = 'Số điện thoại không hợp lệ'
     }
     if (settings?.ai) {
-      if (settings.ai.maxFileSizeMB < 1 || settings.ai.maxFileSizeMB > 50) errors['ai.maxFileSizeMB'] = 'Từ 1-50 MB'
+      if (settings.ai.maxFileSizeMB < 1 || settings.ai.maxFileSizeMB > 15) errors['ai.maxFileSizeMB'] = 'Từ 1–15 MB'
       if (settings.ai.dailyScoreLimit < 1 || settings.ai.dailyScoreLimit > 100) errors['ai.dailyScoreLimit'] = 'Từ 1-100'
     }
     if (settings?.jobs) {
@@ -325,7 +325,7 @@ export default function AdminSettingsPage() {
                 </div>
                 <Toggle 
                   label="Kích hoạt chấm điểm CV" 
-                  description="Cho phép Nhà tuyển dụng sử dụng AI để đánh giá độ phù hợp của CV với công việc."
+                  description="Cho phép ứng viên và nhà tuyển dụng chấm điểm CV."
                   checked={settings.ai.cvScoreEnabled} 
                   onChange={val => updateSetting('ai', 'cvScoreEnabled', val)} 
                 />
@@ -333,7 +333,7 @@ export default function AdminSettingsPage() {
                 <div className="grid grid-cols-2 gap-8">
                   <div className="space-y-2">
                     <Label className="text-sm font-bold text-slate-700 ml-1">Dung lượng file tối đa (MB)</Label>
-                    <Input type="number" value={settings.ai.maxFileSizeMB} onChange={e => updateSetting('ai', 'maxFileSizeMB', parseInt(e.target.value, 10) || 1)}
+                    <Input type="number" min={1} max={15} value={settings.ai.maxFileSizeMB} onChange={e => updateSetting('ai', 'maxFileSizeMB', parseInt(e.target.value, 10) || 1)}
                       className={`rounded-2xl h-12 bg-slate-50 border-none px-5 ${hasError('ai.maxFileSizeMB') ? 'ring-2 ring-red-300 bg-red-50' : ''}`} />
                     {settingsErrors['ai.maxFileSizeMB'] && (
                       <p className="flex items-center gap-1 text-[11px] font-semibold text-red-500 mt-1 ml-1">

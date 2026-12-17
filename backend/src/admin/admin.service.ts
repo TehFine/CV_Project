@@ -1,6 +1,16 @@
+import {
+  uploadPolicy,
+  validateMaxSize,
+} from '../cv-scoring/services/cv-upload-policy';
+import {
+  categoryBreakdown,
+  gradeBands,
+  gradeFromScore,
+  overallOf,
+} from '../ai-engine/scoring/scoring-grade';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { Model, type QueryFilter } from 'mongoose';
 import { User, UserDocument } from '../users/schemas/user.schema';
 import { Job, JobDocument } from '../jobs/schemas/job.schema';
 import {
@@ -18,6 +28,45 @@ import {
 import { Settings, SettingsDocument } from './schemas/settings.schema';
 import { AppLogger } from '../common/logger.service';
 import { NotificationsGateway } from './gateways/notifications.gateway';
+
+// Read old records without modifying their stored grade or scale.
+const validScore = (field: string) => ({
+  $and: [{ $isNumber: field }, { $gte: [field, 0] }, { $lte: [field, 100] }],
+});
+const scoreExpression = {
+  $switch: {
+    branches: [
+      { case: validScore('$overall'), then: '$overall' },
+      { case: validScore('$analysis.overall'), then: '$analysis.overall' },
+      {
+        case: validScore('$score'),
+        then: {
+          $cond: [
+            { $lte: ['$score', 10] },
+            { $multiply: ['$score', 10] },
+            '$score',
+          ],
+        },
+      },
+    ],
+    default: null,
+  },
+};
+const gradeExpression = {
+  $ifNull: [
+    '$grade',
+    '$analysis.grade',
+    {
+      $switch: {
+        branches: gradeBands.map(({ min, grade }) => ({
+          case: { $gte: [scoreExpression, min] },
+          then: grade,
+        })),
+        default: null,
+      },
+    },
+  ],
+};
 
 @Injectable()
 export class AdminService {
@@ -115,40 +164,26 @@ export class AdminService {
       { $sort: { count: -1 } },
     ]);
 
-    // CV score distribution
-    const scoreDistribution = [
+    const [stats] = await this.cvScoreModel.aggregate<{
+      average: number;
+      counts: { _id: string; count: number }[];
+    }>([
+      { $match: { $expr: { $isNumber: scoreExpression } } },
       {
-        grade: 'A (85-100)',
-        count: await this.cvScoreModel.countDocuments({
-          score: { $gte: 85 },
-        }),
+        $facet: {
+          counts: [{ $group: { _id: gradeExpression, count: { $sum: 1 } } }],
+          mean: [{ $group: { _id: null, value: { $avg: scoreExpression } } }],
+        },
       },
       {
-        grade: 'B (70-84)',
-        count: await this.cvScoreModel.countDocuments({
-          score: { $gte: 70, $lt: 85 },
-        }),
+        $project: { counts: 1, average: { $arrayElemAt: ['$mean.value', 0] } },
       },
-      {
-        grade: 'C (55-69)',
-        count: await this.cvScoreModel.countDocuments({
-          score: { $gte: 55, $lt: 70 },
-        }),
-      },
-      {
-        grade: 'D (<55)',
-        count: await this.cvScoreModel.countDocuments({
-          score: { $lt: 55 },
-        }),
-      },
-    ];
-
-    // Average CV score
-    const avgScoreAgg = await this.cvScoreModel
-      .aggregate([{ $group: { _id: null, avg: { $avg: '$score' } } }])
-      .exec();
-    const avgCVScore =
-      avgScoreAgg.length > 0 ? Math.round(avgScoreAgg[0].avg) : 0;
+    ]);
+    const scoreDistribution = gradeBands.map(({ grade, range }) => ({
+      grade: grade + ' (' + range + ')',
+      count: stats?.counts.find((group) => group._id === grade)?.count ?? 0,
+    }));
+    const avgCVScore = Math.round(stats?.average ?? 0);
 
     // Top locations
     const locationAgg = await this.jobModel
@@ -253,14 +288,15 @@ export class AdminService {
     // Recent CV scores
     const recentScores = await this.cvScoreModel
       .find()
-      .sort({ createdAt: -1 } as any)
+      .select('score overall analysis.overall createdAt')
+      .sort({ createdAt: -1 })
       .limit(5)
       .exec();
     for (const s of recentScores) {
       recent.push({
         type: 'cv_score',
-        message: `CV được chấm điểm: ${(s as any).overall || (s as any).score || 0}/100`,
-        time: this.timeAgo((s as any).createdAt),
+        message: `CV được chấm điểm: ${overallOf(s) ?? '—'}/100`,
+        time: this.timeAgo(s.createdAt),
         icon: '✨',
       });
     }
@@ -341,7 +377,12 @@ export class AdminService {
           const totalApplicants = await this.applicationModel.countDocuments({
             jobId: { $in: jobIds },
           } as any);
-          return { id: u._id.toString(), ...safeUser, postedJobs, totalApplicants };
+          return {
+            id: u._id.toString(),
+            ...safeUser,
+            postedJobs,
+            totalApplicants,
+          };
         }
 
         return { id: u._id.toString(), ...safeUser };
@@ -370,7 +411,13 @@ export class AdminService {
         candidateId: user._id,
       } as any);
       const savedJobs = (user.savedJobs || []).length;
-      return { id: user._id.toString(), ...safeUser, cvCount, appliedJobs, savedJobs };
+      return {
+        id: user._id.toString(),
+        ...safeUser,
+        cvCount,
+        appliedJobs,
+        savedJobs,
+      };
     }
 
     if (user.role === 'employer') {
@@ -385,7 +432,12 @@ export class AdminService {
       const totalApplicants = await this.applicationModel.countDocuments({
         jobId: { $in: jobIds },
       } as any);
-      return { id: user._id.toString(), ...safeUser, postedJobs, totalApplicants };
+      return {
+        id: user._id.toString(),
+        ...safeUser,
+        postedJobs,
+        totalApplicants,
+      };
     }
 
     return { id: user._id.toString(), ...safeUser };
@@ -589,113 +641,77 @@ export class AdminService {
     page?: number;
     limit?: number;
   }) {
-    const filter: any = {};
+    const filter: QueryFilter<CvScoreDocument> = {};
     if (params.grade) {
-      // Support both stored grade field AND score-based fallback for old records
-      const scoreRanges: Record<string, { $gte?: number; $lt?: number }> = {
-        A: { $gte: 85 },
-        B: { $gte: 70, $lt: 85 },
-        C: { $gte: 55, $lt: 70 },
-        D: { $lt: 55 },
-      };
-      const range = scoreRanges[params.grade];
-      if (range) {
-        filter.$or = [{ grade: params.grade }, { score: { ...range } as any }];
-      } else {
-        filter.grade = params.grade;
-      }
+      filter.$expr = { $eq: [gradeExpression, params.grade] };
     }
     if (params.keyword) {
-      const kwFilter = [
-        { fileName: { $regex: params.keyword, $options: 'i' } },
-        { targetPosition: { $regex: params.keyword, $options: 'i' } },
-        { 'analysis.gradeLabel': { $regex: params.keyword, $options: 'i' } },
-      ];
-      if (filter.$or) {
-        // Already has $or from grade filter — combine with $and
-        filter.$and = [{ $or: filter.$or }, { $or: kwFilter }];
-        delete filter.$or;
-      } else {
-        filter.$or = kwFilter;
-      }
+      const term = params.keyword.replace(/[.*+?^$()|[\]{}\\]/g, '\\$&');
+      filter.$or = ['fileName', 'targetPosition', 'analysis.gradeLabel'].map(
+        (field) => ({ [field]: { $regex: term, $options: 'i' } }),
+      );
     }
 
-    const page = params.page || 1;
-    const limit = params.limit || 20;
+    const page = Math.max(1, Math.trunc(Number(params.page)) || 1);
+    const limit = Math.max(1, Math.trunc(Number(params.limit)) || 20);
     const skip = (page - 1) * limit;
 
-    const [data, total] = await Promise.all([
+    const [data, totals] = await Promise.all([
       this.cvScoreModel
         .find(filter)
-        .sort({ createdAt: -1 } as any)
+        .select('-pdfBuffer')
+        .sort({ createdAt: -1, _id: -1 })
         .skip(skip)
         .limit(limit)
-        .populate('userId', 'name email')
+        .populate<{ userId: UserDocument | null }>('userId', 'name email')
         .exec(),
-      this.cvScoreModel.countDocuments(filter),
+      this.cvScoreModel.aggregate<{ total: number; average: number | null }>([
+        { $match: filter },
+        {
+          $group: {
+            _id: null,
+            total: { $sum: 1 },
+            average: { $avg: scoreExpression },
+          },
+        },
+      ]),
     ]);
 
-    const enriched = data.map((s) => {
-      const score = s.toObject ? s.toObject() : s;
-      const user = score.userId as any;
-      const cats = (score as any).analysis?.categories || [];
-      const overallVal = (score as any).overall || (score as any).score || 0;
-      const categories: any = {
-        skills: 0,
-        experience: 0,
-        education: 0,
-        format: 0,
-        keywords: 0,
-      };
-      const catMap: any = {
-        skills_match: 'skills',
-        skills: 'skills',
-        experience: 'experience',
-        education: 'education',
-        format: 'format',
-        keywords: 'keywords',
-      };
-      for (const c of cats) {
-        const key = catMap[c.key];
-        if (key) categories[key] = c.score;
-      }
-      // Fallback: nếu categories vẫn là 0 (dữ liệu cũ không có analysis.categories),
-      // dùng overall score để phân bổ hợp lý
-      const hasRealData = Object.values(categories).some(
-        (v) => (v as number) > 0,
-      );
-      if (!hasRealData && overallVal > 0) {
-        categories.skills = overallVal;
-        categories.experience = Math.min(100, overallVal + 5);
-        categories.education = Math.min(100, overallVal + 10);
-        categories.format = Math.max(0, overallVal - 5);
-        categories.keywords = Math.max(0, overallVal - 10);
-      }
-
-      // Compute grade from score if not stored (for old records)
-      let computedGrade = (score as any).grade || null;
-      if (!computedGrade) {
-        if (overallVal >= 85) computedGrade = 'A';
-        else if (overallVal >= 70) computedGrade = 'B';
-        else if (overallVal >= 55) computedGrade = 'C';
-        else computedGrade = 'D';
-      }
+    const enriched = data.map((score) => {
+      const user = score.userId;
+      const overallVal = overallOf(score);
+      const categories = categoryBreakdown(score);
+      const computedGrade =
+        score.grade ||
+        score.analysis?.grade ||
+        (overallVal == null ? null : gradeFromScore(overallVal).grade);
 
       return {
         id: score._id,
         userId: user?._id,
         userName: user?.name || 'N/A',
         userEmail: user?.email || 'N/A',
-        fileName: score.fileName || (score as any).cvUrl || 'CV.pdf',
+        fileName: score.fileName || score.cvUrl || 'CV.pdf',
         overall: overallVal,
         grade: computedGrade,
-        targetPosition: (score as any).targetPosition || '',
-        scoredAt: (score as any).createdAt,
+        scoringMetadata: score.scoringMetadata,
+        scoringVersion: score.scoringVersion,
+        processingTime: score.scoringMetadata
+          ? score.scoringMetadata.durationMs / 1000
+          : null,
+        targetPosition: score.targetPosition || '',
+        scoredAt: score.createdAt,
         categories,
       };
     });
 
-    return { data: enriched, total, page, limit };
+    return {
+      data: enriched,
+      total: totals[0]?.total ?? 0,
+      average: totals[0]?.average ?? null,
+      page,
+      limit,
+    };
   }
 
   async deleteCVScore(id: string) {
@@ -865,14 +881,15 @@ export class AdminService {
     // Merge DB values over defaults so new sections always have defaults
     return {
       site: { ...this.DEFAULT_SETTINGS.site, ...(doc.site as any) },
-      ai: { ...this.DEFAULT_SETTINGS.ai, ...(doc.ai as any) },
+      ai: { ...this.DEFAULT_SETTINGS.ai, ...doc.ai, ...uploadPolicy(doc.ai) },
       jobs: { ...this.DEFAULT_SETTINGS.jobs, ...(doc.jobs as any) },
       users: { ...this.DEFAULT_SETTINGS.users, ...(doc.users as any) },
       security: { ...this.DEFAULT_SETTINGS.security, ...(doc.security as any) },
     };
   }
 
-  async updateSettings(section: string, data: any) {
+  async updateSettings(section: string, data: Record<string, unknown>) {
+    if (section === 'ai') validateMaxSize(data);
     this.logger.success('Cập nhật cài đặt hệ thống', {
       action: 'admin_update_settings',
       section,

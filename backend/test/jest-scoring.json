@@ -1,0 +1,21 @@
+{
+  "rootDir": "..",
+  "testEnvironment": "node",
+  "testMatch": [
+    "<rootDir>/src/ai-engine/**/*.spec.ts",
+    "<rootDir>/src/cv-scoring/**/*.spec.ts",
+    "<rootDir>/test/cv-scoring.e2e-spec.ts"
+  ],
+  "transform": { "^.+\\.ts$": "ts-jest" },
+  "collectCoverage": true,
+  "coverageDirectory": "coverage/scoring",
+  "collectCoverageFrom": [
+    "src/ai-engine/**/*.ts",
+    "src/cv-scoring/**/*.ts",
+    "!**/*.spec.ts"
+  ],
+  "coverageThreshold": {
+    "global": { "lines": 80 },
+    "./src/ai-engine/scoring/": { "lines": 80, "branches": 80 }
+  }
+}

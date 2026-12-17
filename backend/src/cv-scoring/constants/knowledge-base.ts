@@ -1,3 +1,9 @@
+import { gradeFromScore } from '../../ai-engine/scoring/scoring-grade';
+import { extractYearsOfExperience } from './experience';
+import { skillVocabulary } from './skill-vocabulary';
+
+export { extractYearsOfExperience };
+
 // ============================================================
 // knowledge-base.ts — CV Analyzer Knowledge Base + Fallback Engine
 // Supports: keyword scoring, experience detection, section parsing,
@@ -9,6 +15,21 @@
 // ─────────────────────────────────────────────
 
 export const ROLE_KNOWLEDGE_BASE: Record<string, string[]> = {
+  security: [
+    'siem',
+    'soc',
+    'risk assessment',
+    'incident response',
+    'iam',
+    'access control',
+    'iso 27001',
+    'compliance',
+    'network security',
+    'information security',
+    'security audit',
+    'monitoring',
+    'privacy',
+  ],
   frontend: [
     'react',
     'vue',
@@ -467,6 +488,10 @@ export const ROLE_KNOWLEDGE_BASE: Record<string, string[]> = {
 // ─────────────────────────────────────────────
 
 export const ROLE_MAPPING: Record<string, string | string[]> = {
+  security: 'security',
+  cybersecurity: 'security',
+  'an toàn thông tin': 'security',
+  'bảo mật': 'security',
   frontend: 'frontend',
   'front-end': 'frontend',
   'front end': 'frontend',
@@ -539,6 +564,17 @@ export const ROLE_MAPPING: Record<string, string | string[]> = {
 // ─────────────────────────────────────────────
 
 export const SKILL_WEIGHTS: Record<string, Record<string, number>> = {
+  security: {
+    siem: 3,
+    soc: 2,
+    'risk assessment': 3,
+    'incident response': 3,
+    iam: 2,
+    'access control': 2,
+    'iso 27001': 2,
+    compliance: 2,
+    'network security': 2,
+  },
   frontend: {
     react: 3,
     vue: 3,
@@ -694,48 +730,55 @@ export const SKILL_WEIGHTS: Record<string, Record<string, number>> = {
  * Used by scoreSkills() to match skills even when written differently.
  */
 export const SKILL_ALT_FORMS: Record<string, string[]> = {
-  'nodejs': ['node', 'node.js', 'node js'],
-  'nestjs': ['nest', 'nest.js'],
-  'react': ['reactjs', 'react.js', 'react js'],
-  'nextjs': ['next', 'next.js', 'next js'],
-  'nuxtjs': ['nuxt', 'nuxt.js', 'nuxt js'],
-  'vue': ['vuejs', 'vue.js', 'vue js'],
-  'typescript': ['ts'],
-  'javascript': ['js', 'ecmascript', 'es6', 'es2015'],
-  'postgresql': ['postgres', 'psql'],
-  'mongodb': ['mongo'],
-  'kubernetes': ['k8s', 'kube'],
+  nodejs: ['node', 'node.js', 'node js', 'node-js'],
+  restful: ['rest', 'rest api', 'restful api'],
+  nestjs: ['nest', 'nest.js'],
+  react: ['reactjs', 'react.js', 'react js'],
+  nextjs: ['next', 'next.js', 'next js'],
+  nuxtjs: ['nuxt', 'nuxt.js', 'nuxt js'],
+  vue: ['vuejs', 'vue.js', 'vue js'],
+  typescript: ['ts'],
+  javascript: ['js', 'ecmascript', 'es6', 'es2015'],
+  postgresql: ['postgres', 'psql'],
+  mongodb: ['mongo'],
+  kubernetes: ['k8s', 'kube'],
   'machine learning': ['ml'],
   'deep learning': ['dl'],
   'c#': ['c sharp', 'csharp'],
   '.net': ['dotnet', '.net core', 'dotnet core'],
-  'express': ['expressjs', 'express.js'],
+  express: ['expressjs', 'express.js'],
   'docker compose': ['docker-compose'],
   'ui/ux': ['ui ux', 'ux design', 'ui design', 'ui/ux design'],
   'react native': ['reactnative', 'rn'],
   'objective-c': ['objective c', 'objc'],
-  'terraform': ['tf'],
+  terraform: ['tf'],
   'github actions': ['githubactions', 'actions'],
   'ci/cd': ['cicd', 'ci cd'],
-  'elasticsearch': ['es'],
-  'go': ['golang'],
-  'typeorm': ['type orm'],
-  'prisma': ['prisma orm'],
+  elasticsearch: ['es'],
+  go: ['golang'],
+  typeorm: ['type orm'],
+  prisma: ['prisma orm'],
   'spring boot': ['springboot'],
   'scikit-learn': ['sklearn'],
   'power bi': ['powerbi', 'power bi'],
   'react query': ['reactquery', 'tanstack query'],
   'testing library': ['react testing library', 'rtl'],
-  'cassandra': ['cassandra db'],
-  'microservices': ['micro service', 'micro service architecture'],
+  cassandra: ['cassandra db'],
+  microservices: ['micro service', 'micro service architecture'],
   'message queue': ['message broker', 'mq'],
-  'rabbitmq': ['rabbit mq'],
-  'authentication': ['authn'],
-  'authorization': ['authz'],
-  'materialize': ['materialized view'],
+  rabbitmq: ['rabbit mq'],
+  authentication: ['authn'],
+  authorization: ['authz'],
+  materialize: ['materialized view'],
   'jetpack compose': ['jetpackcompose', 'compose'],
   'google cloud': ['gcp'],
 };
+
+export const skills = skillVocabulary(
+  ROLE_KNOWLEDGE_BASE,
+  SKILL_WEIGHTS,
+  SKILL_ALT_FORMS,
+);
 
 // ─────────────────────────────────────────────
 // 3.6. COMPANY TIERS
@@ -745,7 +788,11 @@ export const SKILL_ALT_FORMS: Record<string, string[]> = {
  * Known companies with recognition scores.
  * Working at these companies gives extra experience score.
  */
-export const COMPANY_TIERS: { pattern: RegExp; score: number; label: string }[] = [
+export const COMPANY_TIERS: {
+  pattern: RegExp;
+  score: number;
+  label: string;
+}[] = [
   // Global Big Tech
   { pattern: /\bgoogle\b/i, score: 5, label: 'Google' },
   { pattern: /\b(meta|facebook)\b/i, score: 5, label: 'Meta/Facebook' },
@@ -773,14 +820,22 @@ export const COMPANY_TIERS: { pattern: RegExp; score: number; label: string }[] 
   { pattern: /\btiki\b/i, score: 3, label: 'Tiki' },
 
   // Banks & Finance (VN)
-  { pattern: /\b(techcombank|vpbank|mbbank|acb|vcb|bidv|vietinbank)\b/i, score: 2, label: 'Major Vietnamese Bank' },
+  {
+    pattern: /\b(techcombank|vpbank|mbbank|acb|vcb|bidv|vietinbank)\b/i,
+    score: 2,
+    label: 'Major Vietnamese Bank',
+  },
 
   // Consulting & Outsourcing
   { pattern: /\bmckinsey\b/i, score: 4, label: 'McKinsey' },
   { pattern: /\bbcg\b/i, score: 4, label: 'BCG' },
   { pattern: /\bbain\b/i, score: 4, label: 'Bain' },
   { pattern: /\bcapgemini\b/i, score: 3, label: 'Capgemini' },
-  { pattern: /\b(accenture|avaloq|thoughtworks)\b/i, score: 3, label: 'Tech Consulting' },
+  {
+    pattern: /\b(accenture|avaloq|thoughtworks)\b/i,
+    score: 3,
+    label: 'Tech Consulting',
+  },
 ];
 
 // ─────────────────────────────────────────────
@@ -790,21 +845,64 @@ export const COMPANY_TIERS: { pattern: RegExp; score: number; label: string }[] 
 /**
  * University recognition for education scoring bonus.
  */
-export const UNIVERSITY_TIERS: { pattern: RegExp; score: number; label: string }[] = [
+export const UNIVERSITY_TIERS: {
+  pattern: RegExp;
+  score: number;
+  label: string;
+}[] = [
   // Top Global
-  { pattern: /\b(harvard|mit|stanford|oxford|cambridge|berkeley|cmu|caltech|princeton|yale)\b/i, score: 4, label: 'Top Global University' },
+  {
+    pattern:
+      /\b(harvard|mit|stanford|oxford|cambridge|berkeley|cmu|caltech|princeton|yale)\b/i,
+    score: 4,
+    label: 'Top Global University',
+  },
   // Top Asian
-  { pattern: /\b(nus|ntu|tokyo|seoul national|tsinghua|peking)\b/i, score: 3, label: 'Top Asian University' },
+  {
+    pattern: /\b(nus|ntu|tokyo|seoul national|tsinghua|peking)\b/i,
+    score: 3,
+    label: 'Top Asian University',
+  },
 
   // Top Vietnamese Universities
-  { pattern: /\b(đại học bách khoa|hcmut|hust|bách khoa hà nội|bách khoa tp|bách khoa hcm)\b/i, score: 3, label: 'Đại học Bách Khoa' },
-  { pattern: /\b(đại học công nghệ|vnu|vnu hcm|đại học quốc gia|hcmus|vnu hcmus|university of science)\b/i, score: 3, label: 'Đại học Quốc gia' },
-  { pattern: /\b(đại học fpt|fpt university)\b/i, score: 2, label: 'Đại học FPT' },
-  { pattern: /\b(học viện công nghệ|post and telecommunications|ptit)\b/i, score: 2, label: 'PTIT' },
+  {
+    pattern:
+      /\b(đại học bách khoa|hcmut|hust|bách khoa hà nội|bách khoa tp|bách khoa hcm)\b/i,
+    score: 3,
+    label: 'Đại học Bách Khoa',
+  },
+  {
+    pattern:
+      /\b(đại học công nghệ|vnu|vnu hcm|đại học quốc gia|hcmus|vnu hcmus|university of science)\b/i,
+    score: 3,
+    label: 'Đại học Quốc gia',
+  },
+  {
+    pattern: /\b(đại học fpt|fpt university)\b/i,
+    score: 2,
+    label: 'Đại học FPT',
+  },
+  {
+    pattern: /\b(học viện công nghệ|post and telecommunications|ptit)\b/i,
+    score: 2,
+    label: 'PTIT',
+  },
   { pattern: /\brmit\b/i, score: 3, label: 'RMIT Vietnam' },
-  { pattern: /\b(đại học ngoại thương|ftu)\b/i, score: 2, label: 'Đại học Ngoại thương' },
-  { pattern: /\b(đại học kinh tế|ueh|học viện tài chính|hvnh|ngân hàng)\b/i, score: 2, label: 'Đại học Kinh tế' },
-  { pattern: /\b(đại học sư phạm|hcmue|học viện kỹ thuật|mta)\b/i, score: 1, label: 'Other University' },
+  {
+    pattern: /\b(đại học ngoại thương|ftu)\b/i,
+    score: 2,
+    label: 'Đại học Ngoại thương',
+  },
+  {
+    pattern: /\b(đại học kinh tế|ueh|học viện tài chính|hvnh|ngân hàng)\b/i,
+    score: 2,
+    label: 'Đại học Kinh tế',
+  },
+  {
+    pattern: /\b(đại học sư phạm|hcmue|học viện kỹ thuật|mta)\b/i,
+    score: 1,
+    label: 'Other University',
+  },
 ];
 
 // ─────────────────────────────────────────────
@@ -812,70 +910,178 @@ export const UNIVERSITY_TIERS: { pattern: RegExp; score: number; label: string }
 // ─────────────────────────────────────────────
 
 export const MAJOR_PATTERNS: { pattern: RegExp; label: string }[] = [
-  { pattern: /\b(cs|computer science|công nghệ thông tin|khoa học máy tính|cntt|information technology|it)\b/i, label: 'Computer Science/IT' },
-  { pattern: /\b(software engineering|công nghệ phần mềm|kỹ thuật phần mềm)\b/i, label: 'Software Engineering' },
-  { pattern: /\b(data science|khoa học dữ liệu|data engineering)\b/i, label: 'Data Science/Engineering' },
-  { pattern: /\b(information systems|hệ thống thông tin|management information systems|mis)\b/i, label: 'Information Systems' },
-  { pattern: /\b(electrical engineering|điện tử viễn thông|kỹ thuật điện|electronics)\b/i, label: 'Electrical/Electronics Engineering' },
-  { pattern: /\b(artificial intelligence|ai|trí tuệ nhân tạo|machine learning)\b/i, label: 'AI/Machine Learning' },
-  { pattern: /\b(mathematics|toán|applied math|toán tin)\b/i, label: 'Mathematics' },
+  {
+    pattern:
+      /\b(cs|computer science|công nghệ thông tin|khoa học máy tính|cntt|information technology|it)\b/i,
+    label: 'Computer Science/IT',
+  },
+  {
+    pattern: /\b(software engineering|công nghệ phần mềm|kỹ thuật phần mềm)\b/i,
+    label: 'Software Engineering',
+  },
+  {
+    pattern: /\b(data science|khoa học dữ liệu|data engineering)\b/i,
+    label: 'Data Science/Engineering',
+  },
+  {
+    pattern:
+      /\b(information systems|hệ thống thông tin|management information systems|mis)\b/i,
+    label: 'Information Systems',
+  },
+  {
+    pattern:
+      /\b(electrical engineering|điện tử viễn thông|kỹ thuật điện|electronics)\b/i,
+    label: 'Electrical/Electronics Engineering',
+  },
+  {
+    pattern:
+      /\b(artificial intelligence|ai|trí tuệ nhân tạo|machine learning)\b/i,
+    label: 'AI/Machine Learning',
+  },
+  {
+    pattern: /\b(mathematics|toán|applied math|toán tin)\b/i,
+    label: 'Mathematics',
+  },
   { pattern: /\b(physics|vật lý)\b/i, label: 'Physics' },
-  { pattern: /\b(business administration|quản trị kinh doanh|mba)\b/i, label: 'Business Administration' },
+  {
+    pattern: /\b(business administration|quản trị kinh doanh|mba)\b/i,
+    label: 'Business Administration',
+  },
 ];
 
 // ─────────────────────────────────────────────
 // 3.9. INDUSTRY WEIGHT CONFIG
 // ─────────────────────────────────────────────
 
-export const INDUSTRY_WEIGHT_CONFIG: Record<string, {
-  priority: string[];
-  secondary: string[];
-  description: string;
-}> = {
+export const INDUSTRY_WEIGHT_CONFIG: Record<
+  string,
+  {
+    priority: string[];
+    secondary: string[];
+    description: string;
+  }
+> = {
   backend: {
-    priority: ['database design', 'API design', 'scalability', 'system architecture', 'microservices', 'caching', 'security'],
+    priority: [
+      'database design',
+      'API design',
+      'scalability',
+      'system architecture',
+      'microservices',
+      'caching',
+      'security',
+    ],
     secondary: ['CSS', 'UI/UX', 'frontend styling'],
-    description: 'Cực kỳ coi trọng thiết kế cơ sở dữ liệu (database design), thiết kế API, khả năng mở rộng hệ thống (scalability), kiến trúc microservices và bảo mật hơn là giao diện hoặc CSS.',
+    description:
+      'Cực kỳ coi trọng thiết kế cơ sở dữ liệu (database design), thiết kế API, khả năng mở rộng hệ thống (scalability), kiến trúc microservices và bảo mật hơn là giao diện hoặc CSS.',
   },
   frontend: {
-    priority: ['UX/UI', 'web performance', 'accessibility (WCAG)', 'state management', 'responsive design', 'single page application'],
+    priority: [
+      'UX/UI',
+      'web performance',
+      'accessibility (WCAG)',
+      'state management',
+      'responsive design',
+      'single page application',
+    ],
     secondary: ['DevOps', 'CI/CD', 'backend databases'],
-    description: 'Coi trọng trải nghiệm người dùng (UX), tối ưu hiệu năng front-end (web performance), khả năng tiếp cận (accessibility), responsive design hơn là hạ tầng DevOps hoặc thiết kế cơ sở dữ liệu.',
+    description:
+      'Coi trọng trải nghiệm người dùng (UX), tối ưu hiệu năng front-end (web performance), khả năng tiếp cận (accessibility), responsive design hơn là hạ tầng DevOps hoặc thiết kế cơ sở dữ liệu.',
   },
   data: {
-    priority: ['math/statistics background', 'Python', 'model deployment', 'machine learning', 'deep learning', 'data engineering', 'NLP/LLM', 'RAG'],
+    priority: [
+      'math/statistics background',
+      'Python',
+      'model deployment',
+      'machine learning',
+      'deep learning',
+      'data engineering',
+      'NLP/LLM',
+      'RAG',
+    ],
     secondary: ['UI design', 'CSS styling', 'frontend framework'],
-    description: 'Cực kỳ coi trọng nền tảng toán học/thống kê, kỹ năng Python, huấn luyện và triển khai mô hình (model deployment), kỹ năng xử lý dữ liệu lớn hơn là thiết kế giao diện UI/CSS.',
+    description:
+      'Cực kỳ coi trọng nền tảng toán học/thống kê, kỹ năng Python, huấn luyện và triển khai mô hình (model deployment), kỹ năng xử lý dữ liệu lớn hơn là thiết kế giao diện UI/CSS.',
   },
   devops: {
-    priority: ['CI/CD pipelines', 'containerization (Docker/Kubernetes)', 'monitoring & logging', 'infrastructure as code (IaC)', 'cloud security'],
-    secondary: ['frontend programming', 'UI/UX layout', 'web development framework'],
-    description: 'Tập trung cao độ vào quy trình CI/CD, đóng gói containerization (Docker/Kubernetes), giám sát hệ thống (monitoring & logging), hạ tầng dạng mã (IaC) hơn là lập trình front-end hoặc thiết kế UI.',
+    priority: [
+      'CI/CD pipelines',
+      'containerization (Docker/Kubernetes)',
+      'monitoring & logging',
+      'infrastructure as code (IaC)',
+      'cloud security',
+    ],
+    secondary: [
+      'frontend programming',
+      'UI/UX layout',
+      'web development framework',
+    ],
+    description:
+      'Tập trung cao độ vào quy trình CI/CD, đóng gói containerization (Docker/Kubernetes), giám sát hệ thống (monitoring & logging), hạ tầng dạng mã (IaC) hơn là lập trình front-end hoặc thiết kế UI.',
   },
   mobile: {
-    priority: ['mobile performance', 'state management', 'offline storage/sync', 'push notifications', 'native bridge', 'app store deployment'],
+    priority: [
+      'mobile performance',
+      'state management',
+      'offline storage/sync',
+      'push notifications',
+      'native bridge',
+      'app store deployment',
+    ],
     secondary: ['DevOps pipelines', 'backend architecture'],
-    description: 'Coi trọng hiệu năng ứng dụng di động, quản lý trạng thái, lưu trữ offline/đồng bộ hóa dữ liệu, thông báo đẩy và triển khai lên App Store/Google Play hơn là hạ tầng DevOps.',
+    description:
+      'Coi trọng hiệu năng ứng dụng di động, quản lý trạng thái, lưu trữ offline/đồng bộ hóa dữ liệu, thông báo đẩy và triển khai lên App Store/Google Play hơn là hạ tầng DevOps.',
   },
   tester: {
-    priority: ['test planning/strategy', 'automation test framework', 'API testing', 'bug reporting', 'performance/load testing', 'QA/QC processes'],
+    priority: [
+      'test planning/strategy',
+      'automation test framework',
+      'API testing',
+      'bug reporting',
+      'performance/load testing',
+      'QA/QC processes',
+    ],
     secondary: ['UI layout design', 'complex database design'],
-    description: 'Coi trọng lập kế hoạch kiểm thử, phát triển framework kiểm thử tự động, kiểm thử API và quy trình đảm bảo chất lượng phần mềm (QA/QC) hơn là thiết kế UI hoặc thiết kế database phức tạp.',
+    description:
+      'Coi trọng lập kế hoạch kiểm thử, phát triển framework kiểm thử tự động, kiểm thử API và quy trình đảm bảo chất lượng phần mềm (QA/QC) hơn là thiết kế UI hoặc thiết kế database phức tạp.',
   },
   design: {
-    priority: ['Figma prototyping', 'design systems', 'user research', 'wireframing', 'UX flow optimization', 'UI visual details'],
+    priority: [
+      'Figma prototyping',
+      'design systems',
+      'user research',
+      'wireframing',
+      'UX flow optimization',
+      'UI visual details',
+    ],
     secondary: ['CI/CD pipelines', 'server configuration'],
-    description: 'Tập trung cao độ vào công cụ thiết kế (Figma), xây dựng Design System, nghiên cứu người dùng, luồng UX và chi tiết giao diện trực quan hơn là lập trình hoặc cấu hình máy chủ.',
+    description:
+      'Tập trung cao độ vào công cụ thiết kế (Figma), xây dựng Design System, nghiên cứu người dùng, luồng UX và chi tiết giao diện trực quan hơn là lập trình hoặc cấu hình máy chủ.',
   },
   management: {
-    priority: ['Agile/Scrum processes', 'product roadmap', 'requirement gathering (BA)', 'stakeholder management', 'sprint planning', 'risk management'],
+    priority: [
+      'Agile/Scrum processes',
+      'product roadmap',
+      'requirement gathering (BA)',
+      'stakeholder management',
+      'sprint planning',
+      'risk management',
+    ],
     secondary: ['writing code', 'database optimization'],
-    description: 'Coi trọng quản trị dự án theo Agile/Scrum, hoạch định lộ trình sản phẩm, phân tích yêu cầu (BA) và quản lý các bên liên quan hơn là trực tiếp lập trình hoặc tối ưu hóa cơ sở dữ liệu.',
+    description:
+      'Coi trọng quản trị dự án theo Agile/Scrum, hoạch định lộ trình sản phẩm, phân tích yêu cầu (BA) và quản lý các bên liên quan hơn là trực tiếp lập trình hoặc tối ưu hóa cơ sở dữ liệu.',
   },
   marketing: {
-    priority: ['SEO/SEM optimization', 'data analytics (GA4/Mixpanel)', 'campaign strategy', 'content copywriting', 'conversion rate optimization (CRO)'],
+    priority: [
+      'SEO/SEM optimization',
+      'data analytics (GA4/Mixpanel)',
+      'campaign strategy',
+      'content copywriting',
+      'conversion rate optimization (CRO)',
+    ],
     secondary: ['software programming', 'system administration'],
-    description: 'Coi trọng tối ưu hóa tìm kiếm SEO/SEM, phân tích số liệu chiến dịch (GA4), chiến lược nội dung và tối ưu tỷ lệ chuyển đổi hơn là lập trình phần mềm hay quản trị hệ thống.',
+    description:
+      'Coi trọng tối ưu hóa tìm kiếm SEO/SEM, phân tích số liệu chiến dịch (GA4), chiến lược nội dung và tối ưu tỷ lệ chuyển đổi hơn là lập trình phần mềm hay quản trị hệ thống.',
   },
 };
 
@@ -967,31 +1173,41 @@ export function hasCvContentEvidence(text: string): boolean {
   let evidenceCount = 0;
 
   // Evidence 1: Has date patterns (work history indication)
-  const hasDates = /\b(19|20)\d{2}\b.*?\b(19|20)\d{2}\b|\b(19|20)\d{2}\s*[-–—to]*\s*(present|nay|current|now|hiện tại|nay)\b/is.test(normalized);
+  const hasDates =
+    /\b(19|20)\d{2}\b.*?\b(19|20)\d{2}\b|\b(19|20)\d{2}\s*[-–—to]*\s*(present|nay|current|now|hiện tại|nay)\b/is.test(
+      normalized,
+    );
   if (hasDates) evidenceCount++;
 
   // Evidence 2: Has programming languages / tech skills
-  const techPattern = /\b(javascript|typescript|python|java|c\+\+|c#|react|vue|angular|node|nodejs|docker|aws|sql|mysql|postgresql|mongodb|html|css|php|ruby|golang|swift|kotlin|flutter|git)\b/i;
+  const techPattern =
+    /\b(javascript|typescript|python|java|c\+\+|c#|react|vue|angular|node|nodejs|docker|aws|sql|mysql|postgresql|mongodb|html|css|php|ruby|golang|swift|kotlin|flutter|git)\b/i;
   if (techPattern.test(normalized)) evidenceCount++;
 
   // Evidence 3: Has job-related action verbs (work experience)
-  const actionVerbPattern = /\b(developed|built|designed|implemented|managed|led|created|maintained|optimized|improved|delivered|deployed|configured|engineered|programmed|architected)\b/i;
+  const actionVerbPattern =
+    /\b(developed|built|designed|implemented|managed|led|created|maintained|optimized|improved|delivered|deployed|configured|engineered|programmed|architected)\b/i;
   if (actionVerbPattern.test(normalized)) evidenceCount++;
 
   // Evidence 4: Has education keywords
-  const eduPattern = /\b(university|college|bachelor|master|degree|đại học|cao đẳng|school|institute|học viện)\b/i;
+  const eduPattern =
+    /\b(university|college|bachelor|master|degree|đại học|cao đẳng|school|institute|học viện)\b/i;
   if (eduPattern.test(normalized)) evidenceCount++;
 
   // Evidence 5: Has contact info (email or phone)
-  const hasContact = /[\w.+-]+@[\w-]+\.[a-z]{2,}/i.test(normalized) || /(\+84|0[3-9]\d{8}|\(\d{3}\)\s?\d{3}-\d{4})/.test(normalized);
+  const hasContact =
+    /[\w.+-]+@[\w-]+\.[a-z]{2,}/i.test(normalized) ||
+    /(\+84|0[3-9]\d{8}|\(\d{3}\)\s?\d{3}-\d{4})/.test(normalized);
   if (hasContact) evidenceCount++;
 
   // Evidence 6: Has company / job title keywords
-  const jobTitlePattern = /\b(engineer|developer|designer|manager|consultant|specialist|intern|fresher|junior|senior|lead|architect|intern|thực tập|nhân viên|trưởng nhóm)\b/i;
+  const jobTitlePattern =
+    /\b(engineer|developer|designer|manager|consultant|specialist|intern|fresher|junior|senior|lead|architect|intern|thực tập|nhân viên|trưởng nhóm)\b/i;
   if (jobTitlePattern.test(normalized)) evidenceCount++;
 
   // Evidence 7: Has project-related keywords
-  const projectPattern = /\b(project|team|client|feature|module|system|application|app|web|mobile|api)\b/i;
+  const projectPattern =
+    /\b(project|team|client|feature|module|system|application|app|web|mobile|api)\b/i;
   if (projectPattern.test(normalized)) evidenceCount++;
 
   return evidenceCount >= 3;
@@ -1155,7 +1371,7 @@ export const SCORING_CONFIG = {
 
 export interface CVAnalysisResult {
   overallScore: number;
-  grade: 'A+' | 'A' | 'B+' | 'B' | 'C+' | 'C' | 'D';
+  grade: ReturnType<typeof gradeFromScore>['grade'];
   detectedRoles: string[];
   experienceLevel: 'senior' | 'mid' | 'junior' | 'unknown';
   breakdown: {
@@ -1179,7 +1395,7 @@ export interface CVAnalysisResult {
   strengths: string[];
   improvements: string[];
   summary: string;
-  analysisSource: 'gemini_api' | 'local_fallback';
+  analysisSource: 'local_fallback';
 }
 
 // ─────────────────────────────────────────────
@@ -1211,98 +1427,13 @@ export function normalizeForMatching(text: string): string {
 }
 
 /**
- * Extract years of work experience from date ranges found in CV text.
- * Parses patterns like:
- * - "2019 - 2023" → 4 years
- * - "2019 - Present" → (current year - 2019) years
- * - "Jan 2019 - Dec 2023" → 4 years
- * - "2019 đến 2023", "2019 đến nay"
- * - "01/2019 - 12/2023"
- *
- * Merges overlapping/adjacent ranges and returns total years.
- */
-export function extractYearsOfExperience(text: string): number {
-  const normalized = normalizeText(text);
-  const ranges: { start: number; end: number }[] = [];
-  const currentYear = new Date().getFullYear();
-
-  // Pattern 1: "YYYY - YYYY" or "YYYY - Present/nay/now"
-  const rangeRegex1 = /\b(\d{4})\s*[-–—to]+\s*(\d{4}|present|nay|current|now|hiện tại)\b/gi;
-  let match;
-  while ((match = rangeRegex1.exec(normalized)) !== null) {
-    const start = parseInt(match[1]);
-    if (!/^\d{4}$/.test(match[1])) continue;
-    if (start < 1990 || start > currentYear) continue; // Sanity check
-
-    if (/^\d{4}$/.test(match[2])) {
-      const end = parseInt(match[2]);
-      if (end >= start && end <= currentYear + 1) {
-        ranges.push({ start, end });
-      }
-    } else {
-      // "Present" etc.
-      ranges.push({ start, end: currentYear });
-    }
-  }
-
-  // Pattern 2: "YYYY đến YYYY" or "YYYY đến nay"
-  const rangeRegex2 = /\b(\d{4})\s*(?:đến|tới)\s*(\d{4}|nay)\b/gi;
-  while ((match = rangeRegex2.exec(normalized)) !== null) {
-    const start = parseInt(match[1]);
-    if (start < 1990 || start > currentYear) continue;
-    if (/^\d{4}$/.test(match[2])) {
-      const end = parseInt(match[2]);
-      if (end >= start) ranges.push({ start, end });
-    } else {
-      ranges.push({ start, end: currentYear });
-    }
-  }
-
-  // Pattern 3: Month YYYY - Month YYYY (e.g., "January 2020 - March 2023")
-  const months = '(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|tháng\s*\d+)';
-  const rangeRegex3 = new RegExp(`\\b${months}\\s*(\\d{4})\\s*[-–—to]+\\s*${months}\\s*(\\d{4}|present|nay|now)\\b`, 'gi');
-  while ((match = rangeRegex3.exec(normalized)) !== null) {
-    const start = parseInt(match[1]);
-    if (start < 1990 || start > currentYear) continue;
-    if (/^\d{4}$/.test(match[2])) {
-      const end = parseInt(match[2]);
-      if (end >= start) ranges.push({ start, end });
-    } else {
-      ranges.push({ start, end: currentYear });
-    }
-  }
-
-  if (ranges.length === 0) return 0;
-
-  // Sort by start year
-  ranges.sort((a, b) => a.start - b.start);
-
-  // Merge overlapping/adjacent ranges
-  const merged: { start: number; end: number }[] = [];
-  for (const range of ranges) {
-    if (merged.length === 0) {
-      merged.push(range);
-    } else {
-      const last = merged[merged.length - 1];
-      if (range.start <= last.end) {
-        // Overlap or adjacent - merge
-        last.end = Math.max(last.end, range.end);
-      } else {
-        merged.push(range);
-      }
-    }
-  }
-
-  // Sum up total years
-  const totalYears = merged.reduce((sum, r) => sum + (r.end - r.start), 0);
-  return totalYears;
-}
-
-/**
  * Extract company recognition score from CV text.
  * Checks for known company names and returns cumulative score.
  */
-export function extractCompanyScore(text: string): { score: number; companies: string[] } {
+export function extractCompanyScore(text: string): {
+  score: number;
+  companies: string[];
+} {
   const normalized = normalizeText(text);
   const found = new Set<string>();
   let score = 0;
@@ -1327,7 +1458,11 @@ export function detectRoles(cvText: string): string[] {
   const found = new Set<string>();
 
   for (const [key, value] of Object.entries(ROLE_MAPPING)) {
-    if (normalized.includes(key.toLowerCase())) {
+    const bounded = new RegExp(
+      '(?<![\\p{L}\\p{N}])' + key + '(?![\\p{L}\\p{N}])',
+      'u',
+    );
+    if (bounded.test(normalized)) {
       if (Array.isArray(value)) value.forEach((v) => found.add(v));
       else found.add(value);
     }
@@ -1336,8 +1471,12 @@ export function detectRoles(cvText: string): string[] {
   // If no role detected from mapping, use keyword frequency
   if (found.size === 0) {
     const scores: Record<string, number> = {};
-    for (const [role, keywords] of Object.entries(ROLE_KNOWLEDGE_BASE)) {
-      scores[role] = keywords.filter((kw) => normalized.includes(kw)).length;
+    const recognized = skills.extract(cvText);
+    for (const role of Object.keys(ROLE_KNOWLEDGE_BASE)) {
+      if (role === 'soft_skills') continue;
+      scores[role] = [...skills.forRoles([role]).keys()].filter((kw) =>
+        recognized.has(kw),
+      ).length;
     }
     const topRole = Object.entries(scores).sort((a, b) => b[1] - a[1])[0];
     if (topRole && topRole[1] > 0) found.add(topRole[0]);
@@ -1385,8 +1524,8 @@ export function detectSections(cvText: string): {
   if (foundCritical.length < 2) {
     const accentStripped = stripAccents(normalized);
     const strippedFound = allSections.filter((section) =>
-      CV_SECTION_PATTERNS[section as keyof typeof CV_SECTION_PATTERNS].some((p) =>
-        p.test(accentStripped),
+      CV_SECTION_PATTERNS[section as keyof typeof CV_SECTION_PATTERNS].some(
+        (p) => p.test(accentStripped),
       ),
     );
     // Merge findings, preferring original
@@ -1400,13 +1539,28 @@ export function detectSections(cvText: string): {
     // Check if text has strong evidence of being a CV
     if (hasCvContentEvidence(normalized)) {
       // Mark missing critical sections as found based on content evidence
-      if (!found.includes('experience') && /\b(19|20)\d{2}\b.*?(company|công ty|team|project|dự án)\b/is.test(normalized)) {
+      if (
+        !found.includes('experience') &&
+        /\b(19|20)\d{2}\b.*?(company|công ty|team|project|dự án)\b/is.test(
+          normalized,
+        )
+      ) {
         found.push('experience');
       }
-      if (!found.includes('skills') && /\b(javascript|python|java|react|node|docker|sql|html|css|c\+\+|php|ruby|git)\b/i.test(normalized)) {
+      if (
+        !found.includes('skills') &&
+        /\b(javascript|python|java|react|node|docker|sql|html|css|c\+\+|php|ruby|git)\b/i.test(
+          normalized,
+        )
+      ) {
         found.push('skills');
       }
-      if (!found.includes('education') && /\b(university|college|bachelor|master|degree|đại học|cao đẳng)\b/i.test(normalized)) {
+      if (
+        !found.includes('education') &&
+        /\b(university|college|bachelor|master|degree|đại học|cao đẳng)\b/i.test(
+          normalized,
+        )
+      ) {
         found.push('education');
       }
     }
@@ -1417,68 +1571,24 @@ export function detectSections(cvText: string): {
 }
 
 /**
- * Score skill matches for given roles
- *
- * Uses multiple matching strategies:
- * 1. Exact match on normalized text
- * 2. Fuzzy (normalizeForMatching) for multi-char keywords
- * 3. Synonym matching via SKILL_ALT_FORMS for abbreviations/variations
- *
- * Uses an exponential scoring curve for diminishing returns.
+ * Use one criterion per canonical skill. Optional skills add credit but
+ * do not increase the core denominator.
  */
 function scoreSkills(
   cvText: string,
   roles: string[],
 ): CVAnalysisResult['breakdown']['skills'] {
-  const normalized = normalizeText(cvText);
-  const fuzzyNormalized = normalizeForMatching(cvText);
+  const found = skills.extract(cvText);
   const matched = new Set<string>();
   const missing: string[] = [];
   let rawScore = 0;
-  let coreMaxRaw = 0; // ← denominator: only weight >= 2 keywords
-
-  for (const role of roles) {
-    const keywords = ROLE_KNOWLEDGE_BASE[role] || [];
-    const weights = SKILL_WEIGHTS[role] || {};
-
-    for (const kw of keywords) {
-      const weight = weights[kw] ?? 1;
-      const normalizedKw = normalizeForMatching(kw);
-      const altForms = SKILL_ALT_FORMS[kw] || [];
-
-      // Only count weight >= 2 keywords in the denominator.
-      // Weight=1 keywords are treated as bonus (they add to rawScore but not the cap).
-      if (weight >= 2) coreMaxRaw += weight;
-
-      // Strategy 1: Exact match on normalized text
-      const exactMatch = normalized.includes(kw.toLowerCase());
-
-      // Strategy 2: Fuzzy match (strip dots/dashes/spaces)
-      const fuzzyMatch =
-        !exactMatch &&
-        normalizedKw.length >= 4 &&
-        fuzzyNormalized.includes(normalizedKw);
-
-      // Strategy 3: Synonym/alternate form matching
-      const synonymMatch =
-        !exactMatch &&
-        !fuzzyMatch &&
-        altForms.some((alt) => {
-          const altLower = alt.toLowerCase();
-          // Try exact match on alt form first
-          if (normalized.includes(altLower)) return true;
-          // Then try fuzzy match on alt form
-          const fuzzyAlt = normalizeForMatching(altLower);
-          return fuzzyAlt.length >= 3 && fuzzyNormalized.includes(fuzzyAlt);
-        });
-
-      if (exactMatch || fuzzyMatch || synonymMatch) {
-        rawScore += weight;
-        matched.add(kw);
-      } else if (weight === 3) {
-        missing.push(kw);
-      }
-    }
+  let coreMaxRaw = 0;
+  for (const [keyword, weight] of skills.forRoles(roles)) {
+    if (weight >= 2) coreMaxRaw += weight;
+    if (found.has(keyword)) {
+      rawScore += weight;
+      matched.add(keyword);
+    } else if (weight === 3) missing.push(keyword);
   }
 
   // Use exponential scoring curve with coreMaxRaw (weight>=2 keywords only)
@@ -1527,7 +1637,9 @@ function scoreExperience(
   }
 
   // --- Explicit years-of-experience mention ---
-  const explicitYearsMatch = normalized.match(/\b(\d+)\+?\s*(years?|yrs?|năm)\s*(of\s*)?(experience|exp|kinh nghiệm)\b/i);
+  const explicitYearsMatch = normalized.match(
+    /\b(\d+)\+?\s*(years?|yrs?|năm)\s*(of\s*)?(experience|exp|kinh nghiệm)\b/i,
+  );
   if (explicitYearsMatch) {
     const explicitYears = parseInt(explicitYearsMatch[1]);
     if (explicitYears > 0 && explicitYears <= 50) {
@@ -1629,7 +1741,9 @@ function scoreEducation(
 
   // 4. GPA detection
   let gpaText = '';
-  const gpaMatch = normalized.match(/\b(gpa|điểm)\s*:?\s*(\d+\.?\d*)\s*\/?\s*(4|10|100)?\b/i);
+  const gpaMatch = normalized.match(
+    /\b(gpa|điểm)\s*:?\s*(\d+\.?\d*)\s*\/?\s*(4|10|100)?\b/i,
+  );
   if (gpaMatch) {
     const gpa = parseFloat(gpaMatch[2]);
     const scale = gpaMatch[3] ? parseInt(gpaMatch[3]) : 4;
@@ -1745,25 +1859,11 @@ function scorePresentation(
 }
 
 /**
- * Map numeric score to letter grade
- */
-function scoreToGrade(score: number): CVAnalysisResult['grade'] {
-  if (score >= 90) return 'A+';
-  if (score >= 80) return 'A';
-  if (score >= 70) return 'B+';
-  if (score >= 60) return 'B';
-  if (score >= 50) return 'C+';
-  if (score >= 40) return 'C';
-  return 'D';
-}
-
-/**
  * Generate human-readable strengths and improvement tips
  */
 function generateFeedback(
   breakdown: CVAnalysisResult['breakdown'],
   roles: string[],
-  level: string,
 ): { strengths: string[]; improvements: string[] } {
   const strengths: string[] = [];
   const improvements: string[] = [];
@@ -1798,13 +1898,18 @@ function generateFeedback(
 
   // Experience: open source
   if (breakdown.experience.details.some((d) => d.includes('mã nguồn mở'))) {
-    strengths.push('Có đóng góp mã nguồn mở, thể hiện tinh thần học hỏi và cống hiến');
+    strengths.push(
+      'Có đóng góp mã nguồn mở, thể hiện tinh thần học hỏi và cống hiến',
+    );
   }
 
   // Education
   if (breakdown.education.score >= 6) {
     strengths.push(`Nền tảng học vấn tốt: ${breakdown.education.detected}`);
-  } else if (breakdown.education.detected && !breakdown.education.detected.includes('Không phát hiện')) {
+  } else if (
+    breakdown.education.detected &&
+    !breakdown.education.detected.includes('Không phát hiện')
+  ) {
     strengths.push(`Học vấn: ${breakdown.education.detected}`);
   }
 
@@ -1947,7 +2052,7 @@ export function analyzeCVLocal(
 
   // Step 4: Sub-scores
   const skillsBreakdown = scoreSkills(normalized, detectedRoles);
-  const experienceBreakdown = scoreExperience(normalized, experienceLevel);
+  const experienceBreakdown = scoreExperience(cvText, experienceLevel);
   const educationBreakdown = scoreEducation(normalized);
   const certBreakdown = scoreCertifications(normalized);
   const softSkillsBreakdown = scoreSoftSkills(normalized);
@@ -1972,13 +2077,12 @@ export function analyzeCVLocal(
     presentationBreakdown.score;
 
   const overallScore = Math.min(Math.max(Math.round(rawTotal), 0), 100);
-  const grade = scoreToGrade(overallScore);
+  const { grade } = gradeFromScore(overallScore);
 
   // Step 6: Feedback
   const { strengths, improvements } = generateFeedback(
     breakdown,
     detectedRoles,
-    experienceLevel,
   );
 
   // Step 7: Summary
@@ -2003,38 +2107,4 @@ export function analyzeCVLocal(
     summary,
     analysisSource: 'local_fallback',
   };
-}
-
-// ─────────────────────────────────────────────
-// 14. API WRAPPER WITH FALLBACK
-// ─────────────────────────────────────────────
-
-/**
- * Analyze CV with Gemini API, automatically falling back to local engine
- * if the API is unavailable, returns an error, or exceeds quota.
- */
-export async function analyzeCVWithFallback(
-  cvText: string,
-  targetRole: string,
-  callGeminiAPI: (text: string, role: string) => Promise<CVAnalysisResult>,
-): Promise<CVAnalysisResult> {
-  try {
-    const result = await callGeminiAPI(cvText, targetRole);
-    return { ...result, analysisSource: 'gemini_api' };
-  } catch (error: unknown) {
-    const isQuotaError =
-      error instanceof Error &&
-      (error.message.includes('429') ||
-        error.message.toLowerCase().includes('quota') ||
-        error.message.toLowerCase().includes('rate limit'));
-
-    console.warn(
-      isQuotaError
-        ? '[CV Analyzer] Gemini API quota exceeded — using local fallback.'
-        : '[CV Analyzer] Gemini API error — using local fallback.',
-      error,
-    );
-
-    return analyzeCVLocal(cvText, targetRole);
-  }
 }

@@ -16,32 +16,135 @@
  * ─────────────────────────────────────────────────────────────
  */
 import { Injectable } from '@nestjs/common';
+import { skills } from '../../cv-scoring/constants/knowledge-base';
 
 export interface TfIdfVector {
   terms: Record<string, number>; // term → tfidf score
-  norm: number;                  // L2 norm (cached for cosine sim)
+  norm: number; // L2 norm (cached for cosine sim)
 }
 
 export interface SimilarityResult {
-  score: number;          // 0..1 cosine similarity
+  score: number; // 0..1 cosine similarity
   matchedTerms: string[]; // terms that appeared in both vectors
-  coverage: number;       // fraction of query terms found in doc
+  coverage: number; // fraction of query terms found in doc
 }
 
 // Minimal Vietnamese + English stop-words to prune noise
 const STOP_WORDS = new Set([
   // English
-  'a','an','the','and','or','but','in','on','at','to','for','of','with',
-  'is','are','was','were','be','been','being','have','has','had','do','does',
-  'did','will','would','could','should','may','might','shall','can',
-  'i','me','my','we','our','you','your','he','she','it','they','them',
-  'this','that','these','those','from','by','as','into','through','during',
-  'before','after','above','below','up','down','out','off','about','than',
-  'more','most','other','some','such','no','nor','not','only','own','same',
+  'a',
+  'an',
+  'the',
+  'and',
+  'or',
+  'but',
+  'in',
+  'on',
+  'at',
+  'to',
+  'for',
+  'of',
+  'with',
+  'is',
+  'are',
+  'was',
+  'were',
+  'be',
+  'been',
+  'being',
+  'have',
+  'has',
+  'had',
+  'do',
+  'does',
+  'did',
+  'will',
+  'would',
+  'could',
+  'should',
+  'may',
+  'might',
+  'shall',
+  'can',
+  'i',
+  'me',
+  'my',
+  'we',
+  'our',
+  'you',
+  'your',
+  'he',
+  'she',
+  'it',
+  'they',
+  'them',
+  'this',
+  'that',
+  'these',
+  'those',
+  'from',
+  'by',
+  'as',
+  'into',
+  'through',
+  'during',
+  'before',
+  'after',
+  'above',
+  'below',
+  'up',
+  'down',
+  'out',
+  'off',
+  'about',
+  'than',
+  'more',
+  'most',
+  'other',
+  'some',
+  'such',
+  'no',
+  'nor',
+  'not',
+  'only',
+  'own',
+  'same',
   // Vietnamese common particles
-  'và','của','là','có','được','cho','các','để','trong','với','về','hay',
-  'một','những','này','đó','tôi','bạn','chúng','họ','cũng','đã','sẽ',
-  'như','thì','khi','nên','nếu','vì','từ','tại','lên','xuống','ra','vào',
+  'và',
+  'của',
+  'là',
+  'có',
+  'được',
+  'cho',
+  'các',
+  'để',
+  'trong',
+  'với',
+  'về',
+  'hay',
+  'một',
+  'những',
+  'này',
+  'đó',
+  'tôi',
+  'bạn',
+  'chúng',
+  'họ',
+  'cũng',
+  'đã',
+  'sẽ',
+  'như',
+  'thì',
+  'khi',
+  'nên',
+  'nếu',
+  'vì',
+  'từ',
+  'tại',
+  'lên',
+  'xuống',
+  'ra',
+  'vào',
 ]);
 
 @Injectable()
@@ -51,21 +154,32 @@ export class TfIdfService {
    * Handles multi-word tech terms (e.g. "node.js", "spring boot").
    */
   tokenize(text: string): string[] {
-    const lower = text
-      .toLowerCase()
-      .normalize('NFC');
+    const lower = text.toLowerCase().normalize('NFC');
 
     // Extract tech multi-word tokens first (order matters)
     const techPatterns = [
-      /node\.js/g, /vue\.js/g, /react\.js/g, /next\.js/g, /nuxt\.js/g,
-      /spring\s+boot/g, /machine\s+learning/g, /deep\s+learning/g,
-      /natural\s+language/g, /computer\s+vision/g, /data\s+science/g,
-      /ci\/cd/g, /rest\s+api/g, /micro\s*services/g, /design\s+system/g,
-      /unit\s+test/g, /object[\s-]oriented/g, /version\s+control/g,
+      /node\.js/g,
+      /vue\.js/g,
+      /react\.js/g,
+      /next\.js/g,
+      /nuxt\.js/g,
+      /spring\s+boot/g,
+      /machine\s+learning/g,
+      /deep\s+learning/g,
+      /natural\s+language/g,
+      /computer\s+vision/g,
+      /data\s+science/g,
+      /ci\/cd/g,
+      /rest\s+api/g,
+      /micro\s*services/g,
+      /design\s+system/g,
+      /unit\s+test/g,
+      /object[\s-]oriented/g,
+      /version\s+control/g,
     ];
 
     let processed = lower;
-    const multiWordMap: Record<string, string> = {};
+    const multiWordMap = Object.create(null) as Record<string, string>;
     let idx = 0;
     for (const pat of techPatterns) {
       processed = processed.replace(pat, (match) => {
@@ -79,6 +193,7 @@ export class TfIdfService {
     const tokens = processed
       .replace(/[^a-z0-9_.#@\u00C0-\u024F\u1E00-\u1EFF\s]/g, ' ')
       .split(/\s+/)
+      .map((t) => t.replace(/\.+$/, ''))
       .map((t) => multiWordMap[t] || t)
       .filter((t) => t.length >= 2 && !STOP_WORDS.has(t));
 
@@ -89,10 +204,10 @@ export class TfIdfService {
    * Compute TF (term frequency) for a single document.
    */
   computeTf(tokens: string[]): Record<string, number> {
-    const counts: Record<string, number> = {};
+    const counts = Object.create(null) as Record<string, number>;
     for (const t of tokens) counts[t] = (counts[t] || 0) + 1;
     const total = tokens.length || 1;
-    const tf: Record<string, number> = {};
+    const tf = Object.create(null) as Record<string, number>;
     for (const [t, c] of Object.entries(counts)) tf[t] = c / total;
     return tf;
   }
@@ -103,12 +218,12 @@ export class TfIdfService {
    */
   computeIdf(corpus: string[][]): Record<string, number> {
     const N = corpus.length;
-    const df: Record<string, number> = {};
+    const df = Object.create(null) as Record<string, number>;
     for (const tokens of corpus) {
       const unique = new Set(tokens);
       for (const t of unique) df[t] = (df[t] || 0) + 1;
     }
-    const idf: Record<string, number> = {};
+    const idf = Object.create(null) as Record<string, number>;
     for (const [t, d] of Object.entries(df)) {
       idf[t] = Math.log((N + 1) / (d + 1)) + 1;
     }
@@ -120,10 +235,10 @@ export class TfIdfService {
    */
   buildVector(tokens: string[], idf: Record<string, number>): TfIdfVector {
     const tf = this.computeTf(tokens);
-    const terms: Record<string, number> = {};
+    const terms = Object.create(null) as Record<string, number>;
     let normSq = 0;
     for (const [t, tfVal] of Object.entries(tf)) {
-      const idfVal = idf[t] ?? Math.log((2) / (1)) + 1; // unseen → moderate IDF
+      const idfVal = idf[t] ?? Math.log(2 / 1) + 1; // unseen → moderate IDF
       const score = tfVal * idfVal;
       terms[t] = score;
       normSq += score * score;
@@ -153,9 +268,8 @@ export class TfIdfService {
     }
 
     const cosine = dot / (vecA.norm * vecB.norm);
-    const coverage = queryTerms.length > 0
-      ? matchedTerms.length / queryTerms.length
-      : 0;
+    const coverage =
+      queryTerms.length > 0 ? matchedTerms.length / queryTerms.length : 0;
 
     return {
       score: Math.min(1, Math.max(0, cosine)),
@@ -188,13 +302,16 @@ export class TfIdfService {
    * Compute CV–JD similarity score (0–100 scale).
    * Combined: 60% cosine similarity + 40% coverage ratio.
    */
-  computeCvJdScore(cvText: string, jdText: string): {
-    score: number;         // 0–100
-    similarity: number;    // raw cosine 0–1
-    coverage: number;      // fraction of JD terms in CV
+  computeCvJdScore(
+    cvText: string,
+    jdText: string,
+  ): {
+    score: number; // 0–100
+    similarity: number; // raw cosine 0–1
+    coverage: number; // fraction of JD terms in CV
     matchedTerms: string[];
   } {
-    const result = this.computeTextSimilarity(cvText, jdText);
+    const result = this.computeTextSimilarity(jdText, cvText);
     // Blend cosine + coverage for more robust matching
     const blended = result.score * 0.6 + result.coverage * 0.4;
     return {
@@ -220,20 +337,22 @@ export class TfIdfService {
   ): { used_in_projects: string[]; listed_only: string[] } {
     // Heuristically extract "experience / project" block
     const projectSectionRegex =
-      /(?:experience|work experience|kinh nghiệm|dự án|project[s]?|employment)([\s\S]{0,3000}?)(?:education|skills|kỹ năng|chứng chỉ|certification|$)/i;
-    const projectMatch = cvText.match(projectSectionRegex);
-    const projectText = (projectMatch?.[1] ?? '').toLowerCase();
+      /(?:experience|work experience|kinh nghiệm|dự án|project[s]?|employment)([\s\S]*?)(?:education|skills|kỹ năng|chứng chỉ|certification|$)/gi;
+    const projectText = Array.from(
+      cvText.matchAll(projectSectionRegex),
+      (m) => m[1],
+    )
+      .join(' ')
+      .toLowerCase();
 
     const used_in_projects: string[] = [];
     const listed_only: string[] = [];
 
+    const used = skills.extract(projectText);
     for (const skill of candidateSkills) {
       const kw = skill.toLowerCase().trim();
-      const fuzzy = kw.replace(/[-._\s]+/g, '');
-
-      const inProject =
-        projectText.includes(kw) ||
-        (fuzzy.length >= 3 && projectText.replace(/[-._\s]+/g, '').includes(fuzzy));
+      const name = skills.canonicalize(kw);
+      const inProject = name ? used.has(name) : projectText.includes(kw);
 
       if (inProject) {
         used_in_projects.push(skill);

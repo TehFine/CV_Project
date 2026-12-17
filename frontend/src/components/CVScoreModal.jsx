@@ -1,4 +1,7 @@
-import { Radar, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, ResponsiveContainer, Tooltip as RechartsTooltip } from 'recharts'
+import { gradeFor, overallScore, scoreCategories, scoreColor as catColor, radarData } from '@/lib/scoring'
+import { lazy, Suspense } from 'react'
+import LoadBoundary from '@/components/LoadBoundary'
+import ScoreExplanation from '@/components/ScoreExplanation'
 import { Upload, ArrowRight, X, Sparkles, ThumbsUp, TrendingUp, Briefcase, ClipboardList, Activity, BarChart3, Pin, Lightbulb, Check, AlertTriangle } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Dialog, DialogContent, DialogClose } from '@/components/ui/dialog'
@@ -6,6 +9,8 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent } from '@/components/ui/card'
 import ScoreRing from '@/components/ui/ScoreRing'
+
+const ScoreRadar = lazy(() => import('@/components/ScoreRadar'))
 
 /** Map the grade letter to badge variant classes + a custom accent color */
 function gradeBadge(grade) {
@@ -39,9 +44,9 @@ function extractAssessment(result) {
   if (explicit) return explicit
 
   // ── No explicit review → generate a default summary from available data ──
-  const c = (a.categories || result.categories || []).filter(Boolean)
+  const c = scoreCategories(result)
   const s = a.strengths || result.strengths || []
-  const overall = a.overall ?? result.overall ?? result.score ?? 0
+  const overall = overallScore(result) ?? 0
 
   const parts = []
   if (overall > 0) {
@@ -83,16 +88,12 @@ export default function CVScoreModal({ open, onClose, result, onReset }) {
   const norm = (obj) => obj || {}
   const analysis = norm(result.analysis)
 
-  const score = result.overall ?? result.score ?? analysis.overall ?? 0
-  const grade = result.grade || analysis.grade || 'N/A'
-  const gradeLabel = result.gradeLabel || analysis.gradeLabel || ''
+  const score = overallScore(result)
+  const { grade, gradeLabel } = gradeFor(result)
   const fileName = result.fileName || result.cvUrl || analysis.fileName || 'CV'
-  const strengths = Array.isArray(result.strengths) ? result.strengths
-    : Array.isArray(analysis.strengths) ? analysis.strengths : []
-  const improvements = Array.isArray(result.improvements) ? result.improvements
-    : Array.isArray(analysis.improvements) ? analysis.improvements : []
-  const categories = Array.isArray(result.categories) ? result.categories
-    : Array.isArray(analysis.categories) ? analysis.categories : []
+  const strengths = analysis.strengths ?? result.strengths ?? []
+  const improvements = analysis.improvements ?? result.improvements ?? []
+  const categories = scoreCategories(result)
 
   const hasCategories = categories.length > 0
   const hasImprovements = improvements.length > 0
@@ -110,13 +111,7 @@ export default function CVScoreModal({ open, onClose, result, onReset }) {
   const hasLevel = !!levelText
 
   const badge = gradeBadge(grade)
-  const catColor = pct => pct >= 80 ? '#10B981' : pct >= 65 ? '#3B82F6' : pct >= 50 ? '#F59E0B' : '#EF4444'
-
-  const chartData = categories.map(c => ({
-    subject: c.label || c.key || '',
-    A: c.score ?? 0,
-    fullMark: 100
-  }))
+  const chartData = radarData(result)
 
   return (
     <Dialog open={open} onOpenChange={(open) => { if (!open) onClose() }}>
@@ -139,17 +134,17 @@ export default function CVScoreModal({ open, onClose, result, onReset }) {
           {/* ═══ Top Hero Section ═══ */}
           <div className="bg-linear-to-br from-slate-900 to-primary p-6 md:p-8 flex flex-col md:flex-row items-center md:items-start gap-6 text-white shrink-0 shadow-inner">
             <div className="shrink-0 relative">
-              <ScoreRing score={score} size={130} />
+              {score != null && <ScoreRing score={score} size={130} />}
             </div>
             <div className="flex-1 text-center md:text-left space-y-3">
               <div className="flex flex-col md:flex-row items-center gap-3">
                 <h2 className="font-black text-2xl leading-tight">
-                  {score >= 85 ? <><Sparkles className="inline-block h-5 w-5 text-yellow-300" /> CV rất ấn tượng!</> : score >= 70 ? <><ThumbsUp className="inline-block h-5 w-5" /> CV tốt, còn cải thiện được</> : <><TrendingUp className="inline-block h-5 w-5" /> CV cần cải thiện thêm</>}
+                  {score == null ? 'Chưa có điểm tổng' : score >= 80 ? <><Sparkles className="inline-block h-5 w-5 text-yellow-300" /> CV rất ấn tượng!</> : score >= 65 ? <><ThumbsUp className="inline-block h-5 w-5" /> CV tốt, còn cải thiện được</> : <><TrendingUp className="inline-block h-5 w-5" /> CV cần cải thiện thêm</>}
                 </h2>
-                <Badge variant={badge.variant} className="text-xs px-2.5 py-0.5 !text-white"
+                {grade && <Badge variant={badge.variant} className="text-xs px-2.5 py-0.5 !text-white"
                   style={{ backgroundColor: badge.accent }}>
                   Loại {grade}{gradeLabel ? ` — ${gradeLabel}` : ''}
-                </Badge>
+                </Badge>}
               </div>
               <p className="text-blue-200 text-sm">{fileName}</p>
               {hasLevel && <p className="text-sky-300 text-sm font-semibold">Cấp độ: {levelText}</p>}
@@ -174,13 +169,14 @@ export default function CVScoreModal({ open, onClose, result, onReset }) {
 
           {/* ═══ Bottom Grid Content ═══ */}
           <div className="p-6">
+            <ScoreExplanation result={result} />
             {!hasCategories && !hasImprovements ? (
                 <div className="text-center py-12 px-4 rounded-xl border border-dashed border-border bg-background">
                   <ClipboardList className="h-12 w-12 mx-auto mb-3 text-muted-foreground" />
                   <p className="text-sm font-semibold text-foreground mb-1">Chưa có dữ liệu phân tích chi tiết</p>
                   <p className="text-xs text-muted-foreground">
-                    Kết quả tổng quan: <strong className="text-foreground">{score}/100</strong>
-                    {grade !== 'N/A' && <span> — Loại {grade}{gradeLabel ? ` (${gradeLabel})` : ''}</span>}
+                    Kết quả tổng quan: <strong className="text-foreground">{score == null ? '—' : score + '/100'}</strong>
+                    {grade && <span> — Loại {grade}{gradeLabel ? ` (${gradeLabel})` : ''}</span>}
                   </p>
                   {hasStrengths && (
                     <div className="mt-6 text-left max-w-md mx-auto">
@@ -240,22 +236,14 @@ export default function CVScoreModal({ open, onClose, result, onReset }) {
                 {/* ── Right Column: Chart & Categories ── */}
                 {hasRightColumn && (
                   <div className="space-y-6">
-                  {chartData.length > 0 && (
+                  {chartData.length >= 3 && (
                     <Card className="shadow-sm border">
                       <CardContent className="p-5">
                         <h3 className="font-bold text-foreground mb-4 flex items-center gap-2 text-sm border-b pb-3">
                           <span className="bg-primary/10 p-1.5 rounded-md text-primary leading-none"><Activity className="h-4 w-4" /></span> Phân tích tổng quan
                         </h3>
                         <div className="h-[260px] w-full">
-                          <ResponsiveContainer width="100%" height="100%">
-                            <RadarChart cx="50%" cy="50%" outerRadius="70%" data={chartData}>
-                              <PolarGrid stroke="#e2e8f0" />
-                              <PolarAngleAxis dataKey="subject" tick={{ fill: '#64748b', fontSize: 11, fontWeight: 600 }} />
-                              <PolarRadiusAxis angle={30} domain={[0, 100]} tick={false} axisLine={false} />
-                              <Radar name="Điểm số" dataKey="A" stroke="#8b5cf6" strokeWidth={2} fill="#8b5cf6" fillOpacity={0.4} />
-                              <RechartsTooltip contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }} />
-                            </RadarChart>
-                          </ResponsiveContainer>
+                          <LoadBoundary><Suspense fallback={<p>Đang tải biểu đồ…</p>}><ScoreRadar data={chartData} /></Suspense></LoadBoundary>
                         </div>
                       </CardContent>
                     </Card>

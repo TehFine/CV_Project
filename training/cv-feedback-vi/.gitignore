@@ -1,0 +1,7 @@
+*.jsonl
+!sample.jsonl
+outputs/
+*.zip
+
+/data/
+/adapters/

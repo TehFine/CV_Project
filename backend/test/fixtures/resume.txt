@@ -1,0 +1,11 @@
+Nguyễn Minh An
+Backend Developer
+Email cv@example.invalid
+Kinh nghiệm làm việc
+Senior Engineer 2020 - 2025
+Dự án
+Developed an ordering service, reduced processing time by 30%.
+Học vấn
+Đại học Công nghệ
+Kỹ năng
+TypeScript, Node.js, NestJS, PostgreSQL, Docker

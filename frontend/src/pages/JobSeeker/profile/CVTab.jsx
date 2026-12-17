@@ -1,3 +1,4 @@
+import { gradeFor, overallScore } from '@/lib/scoring'
 import { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { Card, CardContent } from '@/components/ui/card'
@@ -27,9 +28,8 @@ function normalizeCV(item) {
     _id: item._id,
     id: item.id,
     fileName: fixEncoding(item.fileName || item.cvUrl || 'CV'),
-    overall: item.overall ?? item.analysis?.overall ?? item.score ?? 0,
-    grade: item.grade || item.analysis?.grade || '-',
-    gradeLabel: item.gradeLabel || item.analysis?.gradeLabel || '',
+    overall: overallScore(item),
+    ...gradeFor(item),
     jobTitle: item.jobId?.title || null,
     scoredAt: item.createdAt || item.analysis?.scoredAt,
     createdAt: item.createdAt,
@@ -73,10 +73,11 @@ export function CVTab() {
       setSelectedCv({
         ...scoreData,
         fileName: scoreData.fileName || cv.fileName,
-        overall: scoreData.overall ?? scoreData.score ?? cv.overall,
+        overall: overallScore(scoreData) ?? cv.overall,
         grade: scoreData.grade || cv.grade,
         gradeLabel: scoreData.gradeLabel || cv.gradeLabel,
-      })    } catch {
+      })
+    } catch {
       // If detail fetch fails, show what we have
       setSelectedCv({...cv,
         categories: [],
@@ -154,7 +155,7 @@ export function CVTab() {
                       Mục tiêu: {cv.jobTitle}
                     </Badge>
                   )}
-                  <span className="text-sm font-bold">{cv.overall}/100</span>
+                  <span className="text-sm font-bold">{cv.overall == null ? '—' : cv.overall + '/100'}</span>
                   {cv.gradeLabel && (
                     <span className="text-xs text-muted-foreground">{cv.gradeLabel}</span>
                   )}
