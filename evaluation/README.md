@@ -1,6 +1,18 @@
 # Đánh giá bộ chấm CV
 
-Xem [đánh giá checkpoint 1.850](fit/README.md) để đối chiếu kết quả phân loại A/B/C trên 128 cặp CV–JD. Bài kiểm thử dưới đây tắt riêng Qwen để đo bộ chấm điểm trên thang 100.
+## Kiểm chứng cho môn Hệ thống thông minh
+
+Đọc [cơ sở lý thuyết và bài báo gốc](../docs/he-thong-thong-minh.md). Hai phép thử dưới đây chỉ cần Node.js và các gói backend. Chạy tại thư mục gốc sau khi cài `npm --prefix backend ci`.
+
+```bash
+backend/node_modules/.bin/ts-node --project backend/tsconfig.json evaluation/scripts/verify-local.ts
+bash evaluation/run.sh --local
+```
+
+1. [Kiểm chứng từng thuật toán](scripts/verify-local.ts) gọi bộ chấm v2 thật, tắt dịch vụ Python và chặn `fetch`. Kết quả gồm 12 tình huống suy luận cấp độ, hai định dạng CV cho ba bối cảnh công việc và một trường hợp k‑NN. Dòng cuối phải có `estimate: 71`, `overall: 77` và `fetchCalls: 0`. Sai điều kiện sẽ làm lệnh trả mã lỗi.
+2. [Đánh giá 40 CV](scripts/benchmark.ts) đo khả năng nhận diện nghề và so sánh thứ tự điểm. Đọc dòng `local` trong `evaluation/reports/local.md`. Các dòng `oldLocal` và `oldFull` được nạp từ dữ liệu lịch sử, không chạy lại mô hình.
+
+Phần [đánh giá checkpoint 1.850](fit/README.md) dùng 128 cặp CV–JD để đo phân loại A/B/C. Đó là thí nghiệm riêng của phần mở rộng.
 
 Bộ mẫu dùng để so sánh thay đổi trong mã nguồn. Cả 40 CV đều là dữ liệu giả lập, được tạo bằng [cùng một hàm](fixtures/cvs.ts) từ [tám tin tuyển dụng](fixtures/jobs.json). Bộ đánh giá tách biệt khỏi dữ liệu huấn luyện.
 

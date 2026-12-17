@@ -1,10 +1,21 @@
-# NexCV
+# NexCV — Hệ thống thông minh hỗ trợ đánh giá CV
 
-NexCV giúp ứng viên tạo CV, xuất PDF, so sánh hồ sơ với tin tuyển dụng và nộp đơn. Nhà tuyển dụng xem bản CV đã nhận, chấm mức phù hợp và theo dõi trạng thái ứng tuyển. Quản trị viên xem lịch sử chấm, báo cáo và cấu hình hệ thống.
+**Bài toán môn Hệ thống thông minh** là suy ra cấp độ kinh nghiệm, đánh giá hồ sơ theo nghề và giải thích kết quả từ văn bản CV cùng mô tả công việc (JD) nếu có. Bộ chấm v2 chạy trực tiếp bằng NestJS, không cần LLM, khóa API, Python hay GPU.
 
-Ứng dụng gồm [frontend React và Vite](frontend), [API NestJS và MongoDB](backend), cùng [dịch vụ Python tùy chọn](ai-sidecar/README.md). NestJS tự chấm được CV khi không có dịch vụ Python. Luồng chấm này chạy cục bộ, không cần khóa Gemini hay bước fine-tune trên Colab.
+**[Đọc cơ sở lý thuyết, công thức, bài báo gốc dạng PDF và thí nghiệm kiểm chứng](docs/he-thong-thong-minh.md)**
 
-Khi đối chiếu CV với tin tuyển dụng, NexCV dùng **Qwen2.5-1.5B-Instruct và adapter LoRA ở bước 1.850** để dự đoán mức độ phù hợp. Xem [kết quả, phương pháp và ảnh demo](evaluation/fit/README.md) hoặc [mã huấn luyện](training/cv-feedback-vi/README.md).
+| Câu hỏi hệ thống giải quyết | Thuật toán hoặc tri thức được sử dụng |
+| --- | --- |
+| Tài liệu có đặc trưng của CV không? | Biến thể Naive Bayes với đặc trưng nhị phân và kiểm tra nội dung theo luật |
+| Ứng viên chưa ghi cấp bậc thì suy ra thế nào? | Hệ chuyên gia với 12 luật có thứ tự ưu tiên, suy diễn tiến một lượt |
+| Kỹ năng và kinh nghiệm được biểu diễn ra sao? | Từ điển theo nghề, bí danh, biểu thức chính quy và hợp khoảng thời gian |
+| Khi chưa chọn tin, hồ sơ giống mẫu nào? | Độ tương đồng Jaccard và hồi quy k‑NN có trọng số trên tối đa 3 mẫu cùng nghề |
+| Khi có JD, CV đáp ứng yêu cầu nào? | TF‑IDF, cosine, độ phủ từ và độ phủ yêu cầu có trọng số |
+| Vì sao hai nghề cho điểm khác nhau? | Tổng có trọng số theo nghề, chuẩn hóa lại khi thiếu tiêu chí |
+
+**Ví dụ suy luận.** Với cùng ba năm kinh nghiệm và dấu hiệu microservices, hệ thống suy ra Middle. Khi hồ sơ đề cập thêm system design, luật Senior ưu tiên 80 được chọn trước luật Middle ưu tiên 65. Cả hai hồ sơ thử nghiệm đều không ghi cấp bậc. [Chạy lại 12 tình huống và kiểm tra từng thành phần điểm](evaluation/README.md).
+
+Ứng dụng gồm [frontend React và Vite](frontend), [backend NestJS và MongoDB](backend). Ứng viên có thể tạo CV, xuất PDF, xem nhận xét và nộp đơn. Nhà tuyển dụng có thể đối chiếu hồ sơ với tin tuyển dụng. Quản trị viên quản lý lịch sử, báo cáo và cấu hình.
 
 ## Chạy thử trên Linux
 
@@ -19,13 +30,20 @@ Từ thư mục gốc của dự án, cài các gói Node.js, bao gồm cả dev
 
 Lần đầu chạy, `mongodb-memory-server` cần tải bản MongoDB phù hợp với máy. Nếu đã có binary, đặt `MONGOMS_SYSTEM_BINARY` bằng đường dẫn tuyệt đối tới `mongod`. Tùy chọn `MONGOMS_RUNTIME_DOWNLOAD=false` ngăn tải thêm khi khởi động.
 
-Để dùng Qwen, MiniLM và BERT, làm theo [hướng dẫn cài đặt và xác minh ngoại tuyến](ai-sidecar/README.md) trước khi chạy demo. Repo chứa [adapter 1.850](ai-sidecar/checkpoints/fit-1850/adapter-step-1850.zip). Script cài đặt tải model nền Qwen khoảng 3 GB một lần. Nếu chỉ cần bộ chấm NestJS, dùng `AI_SIDECAR_ENABLED=false ./start-all.sh`.
+Để trình bày đúng phạm vi môn học, chạy lệnh sau từ thư mục gốc. Cờ tắt dịch vụ Python loại cả ba mô hình học sâu khỏi luồng chấm. Cờ v2 chọn công thức được phân tích trong báo cáo.
 
 ```bash
-./start-all.sh
+AI_SIDECAR_ENABLED=false SCORING_VERSION=v2 ./start-all.sh
 ```
 
-Mở [giao diện](http://127.0.0.1:5173). Kiểm tra [API](http://127.0.0.1:3000/api) và [trạng thái các model](http://127.0.0.1:8001/health) nếu đã bật dịch vụ Python. Script in thư mục nhật ký riêng cho mỗi lần chạy. Nhấn Ctrl+C để dừng các tiến trình do script tạo.
+Để kiểm chứng thuật toán chỉ với các gói backend đã cài, chạy hai lệnh sau. Các phép thử này không cần mở giao diện hay khởi động MongoDB.
+
+```bash
+backend/node_modules/.bin/ts-node --project backend/tsconfig.json evaluation/scripts/verify-local.ts
+bash evaluation/run.sh --local
+```
+
+Khi chạy ứng dụng, mở [giao diện](http://127.0.0.1:5173) và kiểm tra [API nội bộ](http://127.0.0.1:3000/api). Script in thư mục nhật ký riêng cho mỗi lần chạy. Nhấn Ctrl+C để dừng các tiến trình do script tạo.
 
 **Demo dùng MongoDB tạm.** Mỗi lần chạy tạo dữ liệu mẫu mới, tự sinh JWT secret nếu chưa cấp và tắt SMTP. Dữ liệu demo mất khi dừng. Script chỉ sử dụng cơ sở dữ liệu tạm của nó cho bước seed. Các tài khoản bên dưới chỉ dành cho demo trên máy cá nhân.
 
@@ -35,13 +53,19 @@ Mở [giao diện](http://127.0.0.1:5173). Kiểm tra [API](http://127.0.0.1:300
 | Nhà tuyển dụng | employer_demo@nexcv.vn | demo123 |
 | Quản trị viên | admin@nexcv.vn | admin123 |
 
-Để xem dự đoán, đăng nhập bằng tài khoản ứng viên, mở tin **Node.js Backend Developer**, chọn **Xem mức độ phù hợp** và tải [CV mẫu](backend/test/fixtures/resume.pdf) lên. Nhà tuyển dụng có thể mở danh sách ứng viên của tin rồi chọn **Chấm điểm CV bằng AI**. Lượt đầu cần thêm thời gian để nạp Qwen. Chấm tổng quát khi chưa chọn tin chỉ chạy bộ chấm CV.
+Để chấm theo JD, đăng nhập bằng tài khoản ứng viên, mở tin **Node.js Backend Developer**, chọn **Xem mức độ phù hợp** và tải [CV mẫu](backend/test/fixtures/resume.pdf) lên. Nhà tuyển dụng có thể mở danh sách ứng viên của tin rồi chọn **Chấm điểm CV bằng AI**. Trên dữ liệu demo, hồ sơ này đạt **68/100** khi đối chiếu tin đầy đủ và **70/100** khi chấm chung. Các điểm này dùng để kiểm tra công thức.
 
 Có thể đổi cổng khi máy đang chạy dịch vụ khác.
 
 ```bash
-PORT=3100 NEXCV_WEB_PORT=5174 AI_SIDECAR_PORT=8101 NEXCV_MONGO_PORT=27019 ./start-all.sh
+AI_SIDECAR_ENABLED=false PORT=3100 NEXCV_WEB_PORT=5174 NEXCV_MONGO_PORT=27019 ./start-all.sh
 ```
+
+## Mở rộng tùy chọn ngoài phạm vi kiểm chứng
+
+Nếu chạy `./start-all.sh` với cấu hình mặc định, script sẽ thử khởi động [dịch vụ Python](ai-sidecar/README.md). MiniLM và BERT có thể bổ sung điểm ngữ nghĩa và kỹ năng. Qwen2.5-1.5B-Instruct cùng [adapter LoRA bước 1.850](ai-sidecar/checkpoints/fit-1850/adapter-step-1850.zip) trả nhãn phù hợp riêng. Đặt riêng `AI_FIT_ENABLED=false` vẫn cho phép hai mô hình còn lại chạy.
+
+Phần mở rộng cần tải mô hình nền theo [hướng dẫn cài đặt](ai-sidecar/README.md). Có thể kiểm tra [trạng thái dịch vụ](http://127.0.0.1:8001/health), [kết quả phân loại CV–JD](evaluation/fit/README.md) và [mã huấn luyện](training/cv-feedback-vi/README.md) riêng.
 
 ## Chạy với dữ liệu lưu lâu dài
 
@@ -50,14 +74,13 @@ PORT=3100 NEXCV_WEB_PORT=5174 AI_SIDECAR_PORT=8101 NEXCV_MONGO_PORT=27019 ./star
 3. Chạy mỗi lệnh dưới đây trong một terminal riêng, bắt đầu tại thư mục gốc.
 
 ```bash
-bash ai-sidecar/start.sh
-(cd backend && npm run start:dev)
+(cd backend && AI_SIDECAR_ENABLED=false npm run start:dev)
 (cd frontend && npm run dev)
 ```
 
-Có thể bỏ lệnh đầu khi `AI_SIDECAR_ENABLED=false` trong backend. **Không chạy `npm run seed` trên cơ sở dữ liệu cần giữ.** Script seed cũ có bước xóa dữ liệu tin tuyển dụng, đơn ứng tuyển và điểm CV.
+Nếu dùng phần mở rộng, khởi động `bash ai-sidecar/start.sh` riêng và đặt `AI_SIDECAR_ENABLED=true` cho backend. **Không chạy `npm run seed` trên cơ sở dữ liệu cần giữ.** Script seed cũ có bước xóa dữ liệu tin tuyển dụng, đơn ứng tuyển và điểm CV.
 
-## Dùng systemd cho demo cục bộ
+## Dùng systemd cho demo có dịch vụ Python
 
 Ba [user unit](deploy/systemd) chạy cùng ứng dụng demo với MongoDB tạm. Dừng `start-all.sh` trước khi dùng các cổng mặc định. Kiểm tra `WorkingDirectory` nếu thư mục dự án khác `~/Projects/CV_Project` và kiểm tra đường dẫn Node.js, npm nếu dùng trình quản lý phiên bản. Dịch vụ Python ưu tiên `ai-sidecar/.venv/bin/python`.
 
@@ -75,10 +98,9 @@ Dùng `systemctl --user stop nexcv-frontend nexcv-backend nexcv-sidecar` để d
 
 ## Cách chấm CV
 
-Hai kết quả phục vụ hai câu hỏi khác nhau.
+**Chế độ môn học** trả điểm CV từ 0 đến 100, hạng A–D, cấp độ suy ra, căn cứ và nhận xét tiếng Việt theo luật. Mỗi kết quả chấm có thể kiểm tra qua `scoringMetadata`. Khi tắt dịch vụ Python, `weights.base` bằng 1, hai trọng số bổ sung bằng 0 và không có nhãn `fit`.
 
-- **Mức độ phù hợp với công việc** là một trong ba nhãn mà checkpoint 1.850 dự đoán từ CV và nội dung tin. API trả kết quả tại `scoringMetadata.fit`. Nhãn A là *Không phù hợp*, B là *Có tiềm năng phù hợp*, C là *Phù hợp*. Giao diện hiển thị tên tiếng Việt để tránh nhầm với hạng điểm A–D.
-- **Điểm CV, hạng và nhận xét** đến từ bộ chấm bên dưới. Nhãn của Qwen không tham gia phép tính điểm. Nếu Qwen bận hoặc thiếu trọng số, giao diện báo chưa có dự đoán và giữ các kết quả còn lại. Hệ thống chỉ dùng lại bản phân tích đầy đủ cho cùng CV, tin và phiên bản model.
+**Chế độ mở rộng** có thể trả thêm `scoringMetadata.fit` ở mức A (Không phù hợp), B (Có tiềm năng phù hợp) hoặc C (Phù hợp). Nhãn này độc lập với điểm và hạng A–D của CV.
 
 Backend kiểm tra kích thước, phần mở rộng và nội dung file. Giới hạn mặc định là 10 MB. Quản trị viên có thể đặt từ 1 đến 15 MB. Mức 15 MB chừa chỗ cho thông tin và điểm số trong cùng bản ghi MongoDB. Nếu cấu hình cũ cao hơn, hệ thống áp dụng 15 MB khi đọc. Các màn hình tải CV lấy giới hạn và định dạng từ `GET /api/cv-scoring/upload-policy` sau khi đăng nhập.
 
@@ -98,7 +120,7 @@ Phiên bản mặc định `SCORING_VERSION=v2` nhận diện nghề, chuẩn h�
 | An toàn thông tin | 40% | 30% | 15% | 7% | 8% |
 | Mặc định | 35% | 30% | 15% | 10% | 10% |
 
-- Khi có mô tả công việc (JD), mục từ khóa kết hợp 60% độ phủ của bộ BM25 và 40% điểm TF-IDF. Nếu chỉ một phép đo dùng được, phép đo đó chiếm toàn bộ mục.
+- Khi có mô tả công việc (JD), mục từ khóa kết hợp 60% độ phủ yêu cầu và thẻ kỹ năng với 40% điểm kết hợp cosine TF‑IDF và độ phủ từ của JD. Dịch vụ BM25 tính cả `coverageScore` và `bm25Score`. Chỉ `coverageScore` đi vào công thức. Nếu chỉ một phép đo dùng được, phép đo đó chiếm toàn bộ mục.
 - Mốc thời gian làm việc có thể dùng năm, tháng/năm hoặc tên tháng tiếng Việt và tiếng Anh. Bộ chấm gộp các khoảng trùng nhau theo tháng và lấy số năm tròn. Hệ thống dựa vào tiêu đề để tách mục kinh nghiệm khỏi học vấn, nên kết quả có thể thiếu chính xác khi file mất tiêu đề hoặc xuống dòng.
 - Khi thiếu tín hiệu từ khóa, hệ thống bỏ mục này và chia lại các trọng số còn lại theo tỷ lệ. Chỉ nhập chức danh chưa tạo thành JD. Khi không có JD và KNN có mẫu gần, điểm cơ sở gồm 80% điểm theo nghề và 20% ước lượng KNN.
 - Dịch vụ Python cung cấp hai tín hiệu bổ sung. Khi thiếu tín hiệu, trọng số tương ứng trở về điểm cơ sở theo bảng dưới. Điểm 0 hợp lệ vẫn tham gia phép tính.
@@ -134,12 +156,11 @@ Trong cùng một tiến trình NestJS, các yêu cầu trùng nhau gửi đồn
 (cd backend && npm run test:e2e -- --runInBand)
 (cd backend && npm run lint:scoring && npm run test:scoring)
 (cd frontend && npm test && npm run lint && npm run check:bundle)
-(cd ai-sidecar && .venv/bin/python -m unittest discover -s tests)
 bash evaluation/run.sh --local
 ```
 
-Bộ test tài liệu cần Antiword. Test tích hợp dùng MongoDB tạm riêng, tài khoản giả lập và model mô phỏng. Jest dùng VM modules để nạp PDF.js. Bộ Python cần [các gói kiểm thử](ai-sidecar/requirements-test.txt).
+Bộ test tài liệu cần Antiword. Test tích hợp dùng MongoDB tạm riêng, tài khoản giả lập và model mô phỏng. Jest dùng VM modules để nạp PDF.js. Riêng phần mở rộng có thể chạy `(cd ai-sidecar && .venv/bin/python -m unittest discover -s tests)` sau khi cài [các gói kiểm thử Python](ai-sidecar/requirements-test.txt).
 
 `test:scoring` chạy lại riêng các test của bộ chấm và kiểm tra độ bao phủ theo [cấu hình Jest](backend/test/jest-scoring.json). Ngưỡng tối thiểu là 80% dòng, riêng phần tính điểm cần đạt cả 80% nhánh. `check:bundle` dựng bản production và kiểm tra tổng JavaScript tải tĩnh từ trang vào, với giới hạn 500 kB trước nén và 200 kB sau gzip. Thư viện tạo PDF chỉ tải khi xuất file.
 
-Xem [bộ đánh giá 40 CV và báo cáo](evaluation/README.md) để chạy so sánh bằng hai model thật. Dữ liệu giả lập chỉ giúp phát hiện hồi quy. Khi xem xét hồ sơ thật, hãy đối chiếu với nội dung CV và yêu cầu cụ thể của công việc.
+Xem [quy trình đánh giá trên 40 CV](evaluation/README.md) để tái hiện kết quả cục bộ hoặc đo riêng ảnh hưởng của phần mở rộng. Dữ liệu giả lập chỉ giúp phát hiện hồi quy. Khi xem xét hồ sơ thật, hãy đối chiếu với nội dung CV và yêu cầu cụ thể của công việc.
