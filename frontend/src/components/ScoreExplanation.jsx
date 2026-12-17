@@ -22,7 +22,7 @@ export default function ScoreExplanation({ result }) {
   const meta = result.scoringMetadata ?? analysis.scoringMetadata
   if (!meta?.weights) return null
   const model = analysis.confidence?.huggingFace
-  const { role, hasJd, categoryWeights, weights } = meta
+  const { role, hasJd, fit, categoryWeights, weights } = meta
   const rows = scoreCategories(result)
   const missing = [
     ['error', 'unavailable'].includes(meta.semanticStatus) && 'phân tích ngữ nghĩa',
@@ -43,6 +43,24 @@ export default function ScoreExplanation({ result }) {
       <p className="font-semibold">
         {roles[role] ?? role} · {hasJd ? 'Theo mô tả công việc' : 'Đánh giá tổng quát'}
       </p>
+      {hasJd && fit?.status === 'success' && (
+        <div className="my-3 border-y border-border py-3">
+          <p className="text-xs font-medium text-slate-600">Mức độ phù hợp với công việc</p>
+          <p className="mt-1 text-lg font-semibold leading-snug text-slate-950">{fit.labelVi}</p>
+          <p className="mt-1 text-xs leading-relaxed text-slate-600">
+            Qwen2.5-1.5B · LoRA · bước {number(fit.checkpoint)}
+          </p>
+          <p className="mt-1 text-xs leading-relaxed text-slate-600">
+            Dự đoán này độc lập với điểm CV trên thang 100.
+            {fit.truncated && ' Mô hình đã rút gọn văn bản để vừa giới hạn đầu vào.'}
+          </p>
+        </div>
+      )}
+      {hasJd && ['error', 'unavailable'].includes(fit?.status) && (
+        <p role="status" className="mt-2 text-sm text-amber-800">
+          Chưa có dự đoán mức độ phù hợp từ Qwen. Bạn vẫn có thể xem điểm CV và nhận xét.
+        </p>
+      )}
       {result.reused && (
         <p className="mt-2 text-xs text-slate-600">
           CV và tiêu chí chấm chưa thay đổi. Hệ thống đã dùng lại kết quả đã lưu.

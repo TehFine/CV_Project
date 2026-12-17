@@ -1,4 +1,8 @@
-import { HuggingFaceService, parseAnalysis } from './huggingface.service';
+import {
+  HuggingFaceService,
+  parseAnalysis,
+  parseFit,
+} from './huggingface.service';
 
 describe('AI sidecar contract', () => {
   const result = {
@@ -11,11 +15,75 @@ describe('AI sidecar contract', () => {
   };
   beforeEach(() => {
     process.env.AI_SIDECAR_ENABLED = 'true';
+    process.env.AI_FIT_ENABLED = 'true';
   });
   afterEach(() => {
     jest.restoreAllMocks();
     jest.useRealTimers();
     delete process.env.AI_SIDECAR_ENABLED;
+    delete process.env.AI_FIT_ENABLED;
+    delete process.env.AI_FIT_TIMEOUT_MS;
+  });
+  it.each([
+    ['A', 'Không phù hợp'],
+    ['B', 'Có tiềm năng phù hợp'],
+    ['C', 'Phù hợp'],
+  ])('maps fit class %s independently of the score grade', (label, labelVi) => {
+    const data = { checkpoint: 1850, truncated: true, label };
+    expect(parseFit({ ...data, labelVi: 'ignored' })).toEqual({
+      ...data,
+      status: 'success',
+      labelVi,
+    });
+    for (const bad of [
+      { checkpoint: 2200 },
+      { truncated: 1 },
+      { label: 'D' },
+      { label: ['A'] },
+    ]) {
+      expect(parseFit({ ...data, ...bad })).toEqual({ status: 'error' });
+    }
+  });
+  it('only sends the CV and job to /fit and handles missing models', async () => {
+    const send = jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(
+        Response.json({ checkpoint: 1850, label: 'C', truncated: false }),
+      )
+      .mockResolvedValueOnce(new Response(null, { status: 503 }))
+      .mockResolvedValueOnce(Response.json(null));
+    const service = new HuggingFaceService();
+    expect((await service.classifyFit('CV', 'JD')).status).toBe('success');
+    expect(send.mock.calls[0][0]).toMatch(/\/fit$/);
+    expect(send.mock.calls[0][1]?.body).toBe(
+      JSON.stringify({ cv_text: 'CV', jd_text: 'JD' }),
+    );
+    for (let i = 0; i < 2; i++)
+      expect(await service.classifyFit('CV', 'JD')).toEqual({
+        status: 'unavailable',
+      });
+    await service.classifyFit('CV', '  ');
+    process.env.AI_FIT_ENABLED = 'false';
+    await service.classifyFit('CV', 'JD');
+    expect(send).toHaveBeenCalledTimes(3);
+  });
+  it('gives fit its own timeout and clears it on abort', async () => {
+    jest.useFakeTimers();
+    process.env.AI_FIT_TIMEOUT_MS = '47000';
+    const send = jest.spyOn(global, 'fetch').mockImplementation(
+      (_, opts) =>
+        new Promise((_, reject) => {
+          opts?.signal?.addEventListener('abort', () =>
+            reject(new Error('timeout')),
+          );
+        }),
+    );
+    const pending = new HuggingFaceService().classifyFit('CV', 'JD');
+    await jest.advanceTimersByTimeAsync(16000);
+    expect(send.mock.calls[0][1]?.signal?.aborted).toBe(false);
+    await jest.advanceTimersByTimeAsync(31000);
+    expect(await pending).toEqual({ status: 'unavailable' });
+    expect(jest.getTimerCount()).toBe(0);
   });
   it('discards placeholder, missing and malformed scores', () => {
     expect(parseAnalysis(result).semantic_score_100).toBe(0);

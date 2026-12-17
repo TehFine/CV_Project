@@ -1,6 +1,6 @@
 # Dịch vụ phân tích CV trên CPU
 
-NestJS gọi FastAPI qua HTTP trên máy cục bộ. MiniLM so sánh ngữ nghĩa, BERT nhận diện kỹ năng. NestJS quyết định trọng số và điểm cuối. Có thể chạy toàn bộ ứng dụng chỉ với NestJS và frontend khi đặt `AI_SIDECAR_ENABLED=false`.
+NestJS gọi FastAPI qua HTTP trên máy cục bộ. MiniLM so sánh ngữ nghĩa, BERT nhận diện kỹ năng và Qwen phân loại mức độ phù hợp của CV với công việc. NestJS quyết định trọng số và điểm cuối. Có thể chạy ứng dụng chỉ với NestJS và frontend khi đặt `AI_SIDECAR_ENABLED=false`.
 
 ## Cài lần đầu
 
@@ -8,26 +8,23 @@ Các lệnh sau chạy từ thư mục `ai-sidecar`. Bộ phụ thuộc đã đ�
 
 ```bash
 python3.11 -m venv .venv
-.venv/bin/python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+.venv/bin/python -m pip install torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu
 .venv/bin/python -m pip install -r requirements-test.txt
-.venv/bin/python scripts/verify_models.py
-```
-
-Nếu chỉ chạy dịch vụ, có thể dùng `requirements.txt` thay cho `requirements-test.txt`. Nếu máy chưa có model, tải một lần khi có mạng rồi xác minh lại.
-
-```bash
 .venv/bin/python scripts/download_models.py
-.venv/bin/python scripts/verify_models.py
+.venv/bin/python scripts/verify_models.py --fit --long
 ```
 
-Kết quả mong đợi là `MiniLM=success BERT=success`. Lệnh xác minh chạy cả tokenizer và suy luận ngoại tuyến, trả mã thoát khác 0 nếu một trong hai bước chấm không hoạt động. Danh sách model và mã phiên bản nằm trong [model_sources.py](model_sources.py).
+Nếu đã có model trong cache, bỏ qua lệnh tải. Lệnh xác minh chạy suy luận ngoại tuyến và in `MiniLM=success BERT=success` cùng `Qwen LoRA step=1850 label=…`. Danh sách model và mã phiên bản nằm trong [model_sources.py](model_sources.py). Có thể dùng `requirements.txt` khi chỉ chạy dịch vụ.
 
 | Model | Tác vụ |
 | --- | --- |
 | `sentence-transformers/all-MiniLM-L6-v2` | Độ tương đồng giữa các đoạn CV và JD |
 | `yashpwr/resume-ner-bert-v2` | Trích xuất thực thể kỹ năng từ CV |
+| `Qwen/Qwen2.5-1.5B-Instruct` + [LoRA bước 1.850](checkpoints/fit-1850/adapter-step-1850.zip) | Phân loại một cặp CV và mô tả công việc thành A, B hoặc C |
 
-Thư mục mặc định `models_cache/` chiếm khoảng 500 MB và được Git bỏ qua. Bản clone mới cần tải model hoặc sao chép toàn bộ cache có giữ liên kết tượng trưng. Khi nâng cấp từ bản đã theo dõi cache bằng Git trên máy khác, sao lưu thư mục này ra ngoài repo trước khi cập nhật. Có thể đặt `NEXCV_MODEL_CACHE` thành đường dẫn tuyệt đối và dùng cùng giá trị cho cả ba lệnh tải, kiểm tra và chạy dịch vụ. Việc ngừng theo dõi cache không thay đổi lịch sử Git trước đó.
+MiniLM và BERT dùng khoảng 500 MB trong `models_cache/`. Qwen dùng hai tệp `config.json` và `model.safetensors` khoảng 3 GB trong cache Hugging Face mặc định, dùng chung được với quá trình train. Git chỉ lưu adapter, tokenizer và cấu hình của lần fine-tune. Xem [giấy phép Qwen](checkpoints/fit-1850/LICENSE-Qwen).
+
+Để lưu cả ba model tại một nơi, đặt `NEXCV_MODEL_CACHE` thành đường dẫn tuyệt đối giống nhau khi tải, xác minh và chạy dịch vụ. Nếu chỉ cần hai model chấm điểm, tải với `--without-fit`, xác minh không kèm `--fit` và đặt `AI_FIT_ENABLED=false` trong backend.
 
 ## Chạy và chẩn đoán
 
@@ -46,7 +43,21 @@ curl -fsS http://127.0.0.1:8001/analyze \
   --data '{"cv_text":"Backend Developer. Built Python services for inventory, billing and delivery. Skills include Docker.","jd_text":"Build services with Python, Redis and Docker.","target_role":"backend","required_skills":["python","docker","redis"]}'
 ```
 
-`GET /health` trả `ok` khi cả hai model đã nạp, `degraded` nếu thiếu model. Hai trường `embedding_model` và `ner_model` cho biết model nào đã nạp. Trạng thái này không thay thế việc kiểm tra suy luận.
+`GET /health` trả `ok` khi MiniLM và BERT đã nạp, `degraded` nếu thiếu một trong hai. Kiểm tra riêng `fit_checkpoint` và `fit_model`. Trạng thái `ready` nghĩa là đã tìm thấy tệp. Lần gọi đầu tiên chuyển qua `loading`, kiểm tra SHA-256 rồi nạp model vào RAM. Những lần sau dùng lại model ở trạng thái `loaded`. Nếu thấy `unavailable` hoặc `error`, chạy lại lệnh xác minh, kiểm tra tệp rồi khởi động lại dịch vụ.
+
+### Phân loại CV–JD
+
+```bash
+curl -fsS http://127.0.0.1:8001/fit \
+  -H 'Content-Type: application/json' \
+  --data '{"cv_text":"Backend developer. Built inventory APIs with Python, PostgreSQL and Docker.","jd_text":"Tuyển lập trình viên backend có kinh nghiệm Python, xây dựng API và Docker."}'
+```
+
+`POST /fit` nhận văn bản CV và JD, lần lượt tối đa 200.000 và 100.000 ký tự. Đầu ra gồm `label`, `checkpoint` và `truncated`. [Bộ phân loại](fit_classifier.py) dùng đúng mẫu hội thoại khi train và tối đa 1.536 token. Văn bản dài giữ phần đầu và cuối theo ngân sách token của từng phần. Giao diện báo khi đã rút gọn đầu vào.
+
+Mỗi tiến trình nạp một bản Qwen và xử lý một yêu cầu phân loại tại một thời điểm. Khi đang bận hoặc thiếu model, API trả HTTP 503. NestJS vẫn xử lý kết quả từ `/analyze`. Xem [kết quả đo và giới hạn sử dụng](../evaluation/fit/README.md).
+
+### Tín hiệu tính điểm
 
 `POST /analyze` cần `cv_text` có ít nhất 50 ký tự. Có thể truyền thêm `jd_text`, `target_role`, `required_skills`, `skill_aliases` và `include_ner`. Khi thiếu danh sách yêu cầu, dịch vụ dùng bộ kỹ năng tham khảo theo nghề nếu có. Kết quả trích xuất kết hợp thực thể NER và đối chiếu tên kỹ năng, bí danh trong văn bản.
 

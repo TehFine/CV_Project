@@ -158,10 +158,10 @@ export default function EmployerApplicantsPage() {
             setScoringTargetApplicant(null)
             setShowScoringModal(true)
           }}
-          className="px-7 py-[14px] rounded-xl border-none text-white cursor-pointer text-[15px] font-extrabold uppercase tracking-wide flex items-center gap-2.5 transition-all duration-300 hover:-translate-y-0.5 bg-gradient-to-r from-indigo-500 via-purple-500 to-pink-500 shadow-lg shadow-purple-500/50"
+          className="flex items-center gap-2 rounded-lg bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground cursor-pointer transition-colors hover:bg-primary/90 focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
         >
           <Sparkles size={20} />
-          <span>Chấm Điểm CV Bằng AI</span>
+          <span>Chấm điểm CV bằng AI</span>
         </button>
       </div>
 

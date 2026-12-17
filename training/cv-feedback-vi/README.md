@@ -1,6 +1,8 @@
 # Fine-tune model nhận xét CV bằng tiếng Việt
 
-Notebook dùng QLoRA 4-bit để fine-tune [Qwen2.5-1.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct). CV và mô tả công việc có thể được viết bằng tiếng Anh hoặc tiếng Việt. Model được hướng dẫn viết điểm mạnh và phần thiếu bằng tiếng Việt. Phần bằng chứng giữ nguyên ngôn ngữ của trích dẫn trong CV.
+Notebook dùng QLoRA 4-bit để fine-tune [Qwen2.5-1.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct). Với `fit.jsonl`, tác vụ `fit` dự đoán một nhãn A, B hoặc C cho mỗi cặp CV và mô tả công việc. NexCV dùng [adapter bước 1.850](../../ai-sidecar/checkpoints/fit-1850/adapter-step-1850.zip). Xem [bảng so sánh checkpoint](../../evaluation/fit/README.md) và [hướng dẫn chạy trên CPU](../../ai-sidecar/README.md).
+
+Tác vụ `assessment` trong notebook dùng dữ liệu có nhận xét tiếng Việt và bằng chứng trích từ CV. Adapter phân loại đang dùng trong ứng dụng chỉ học tác vụ `fit`.
 
 ## Chạy trên Google Colab
 

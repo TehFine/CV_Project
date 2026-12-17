@@ -4,6 +4,8 @@ NexCV giúp ứng viên tạo CV, xuất PDF, so sánh hồ sơ với tin tuyể
 
 Ứng dụng gồm [frontend React và Vite](frontend), [API NestJS và MongoDB](backend), cùng [dịch vụ Python tùy chọn](ai-sidecar/README.md). NestJS tự chấm được CV khi không có dịch vụ Python. Luồng chấm này chạy cục bộ, không cần khóa Gemini hay bước fine-tune trên Colab.
 
+Khi đối chiếu CV với tin tuyển dụng, NexCV dùng **Qwen2.5-1.5B-Instruct và adapter LoRA ở bước 1.850** để dự đoán mức độ phù hợp. Xem [kết quả, phương pháp và ảnh demo](evaluation/fit/README.md) hoặc [mã huấn luyện](training/cv-feedback-vi/README.md).
+
 ## Chạy thử trên Linux
 
 Dùng Node.js từ 22.13, npm, Bash, curl và setsid. Cài Antiword để đọc file Word định dạng cũ `.doc`. PDF có lớp văn bản và DOCX dùng các thư viện đi kèm backend. PDF chỉ có ảnh cần OCR trước khi tải lên.
@@ -17,13 +19,13 @@ Từ thư mục gốc của dự án, cài các gói Node.js, bao gồm cả dev
 
 Lần đầu chạy, `mongodb-memory-server` cần tải bản MongoDB phù hợp với máy. Nếu đã có binary, đặt `MONGOMS_SYSTEM_BINARY` bằng đường dẫn tuyệt đối tới `mongod`. Tùy chọn `MONGOMS_RUNTIME_DOWNLOAD=false` ngăn tải thêm khi khởi động.
 
-Để dùng cả hai model, làm theo [hướng dẫn cài đặt và xác minh ngoại tuyến](ai-sidecar/README.md) trước khi chạy demo. Nếu chỉ cần bộ chấm NestJS, dùng `AI_SIDECAR_ENABLED=false ./start-all.sh`.
+Để dùng Qwen, MiniLM và BERT, làm theo [hướng dẫn cài đặt và xác minh ngoại tuyến](ai-sidecar/README.md) trước khi chạy demo. Repo chứa [adapter 1.850](ai-sidecar/checkpoints/fit-1850/adapter-step-1850.zip). Script cài đặt tải model nền Qwen khoảng 3 GB một lần. Nếu chỉ cần bộ chấm NestJS, dùng `AI_SIDECAR_ENABLED=false ./start-all.sh`.
 
 ```bash
 ./start-all.sh
 ```
 
-Mở [giao diện](http://127.0.0.1:5173). Kiểm tra [API](http://127.0.0.1:3000/api) và [trạng thái hai model](http://127.0.0.1:8001/health) nếu đã bật dịch vụ Python. Script in thư mục nhật ký riêng cho mỗi lần chạy. Nhấn Ctrl+C để dừng các tiến trình do script tạo.
+Mở [giao diện](http://127.0.0.1:5173). Kiểm tra [API](http://127.0.0.1:3000/api) và [trạng thái các model](http://127.0.0.1:8001/health) nếu đã bật dịch vụ Python. Script in thư mục nhật ký riêng cho mỗi lần chạy. Nhấn Ctrl+C để dừng các tiến trình do script tạo.
 
 **Demo dùng MongoDB tạm.** Mỗi lần chạy tạo dữ liệu mẫu mới, tự sinh JWT secret nếu chưa cấp và tắt SMTP. Dữ liệu demo mất khi dừng. Script chỉ sử dụng cơ sở dữ liệu tạm của nó cho bước seed. Các tài khoản bên dưới chỉ dành cho demo trên máy cá nhân.
 
@@ -32,6 +34,8 @@ Mở [giao diện](http://127.0.0.1:5173). Kiểm tra [API](http://127.0.0.1:300
 | Ứng viên | demo@nexcv.vn | demo123 |
 | Nhà tuyển dụng | employer_demo@nexcv.vn | demo123 |
 | Quản trị viên | admin@nexcv.vn | admin123 |
+
+Để xem dự đoán, đăng nhập bằng tài khoản ứng viên, mở tin **Node.js Backend Developer**, chọn **Xem mức độ phù hợp** và tải [CV mẫu](backend/test/fixtures/resume.pdf) lên. Nhà tuyển dụng có thể mở danh sách ứng viên của tin rồi chọn **Chấm điểm CV bằng AI**. Lượt đầu cần thêm thời gian để nạp Qwen. Chấm tổng quát khi chưa chọn tin chỉ chạy bộ chấm CV.
 
 Có thể đổi cổng khi máy đang chạy dịch vụ khác.
 
@@ -70,6 +74,11 @@ journalctl --user -u nexcv-backend -u nexcv-frontend -u nexcv-sidecar -f
 Dùng `systemctl --user stop nexcv-frontend nexcv-backend nexcv-sidecar` để dừng. Các lệnh trên chỉ khởi động dịch vụ cho phiên hiện tại. Có thể dùng `enable` nếu muốn tự khởi động khi đăng nhập. Mỗi lần khởi động lại `nexcv-backend` đều tạo bộ dữ liệu demo mới.
 
 ## Cách chấm CV
+
+Hai kết quả phục vụ hai câu hỏi khác nhau.
+
+- **Mức độ phù hợp với công việc** là một trong ba nhãn mà checkpoint 1.850 dự đoán từ CV và nội dung tin. API trả kết quả tại `scoringMetadata.fit`. Nhãn A là *Không phù hợp*, B là *Có tiềm năng phù hợp*, C là *Phù hợp*. Giao diện hiển thị tên tiếng Việt để tránh nhầm với hạng điểm A–D.
+- **Điểm CV, hạng và nhận xét** đến từ bộ chấm bên dưới. Nhãn của Qwen không tham gia phép tính điểm. Nếu Qwen bận hoặc thiếu trọng số, giao diện báo chưa có dự đoán và giữ các kết quả còn lại. Hệ thống chỉ dùng lại bản phân tích đầy đủ cho cùng CV, tin và phiên bản model.
 
 Backend kiểm tra kích thước, phần mở rộng và nội dung file. Giới hạn mặc định là 10 MB. Quản trị viên có thể đặt từ 1 đến 15 MB. Mức 15 MB chừa chỗ cho thông tin và điểm số trong cùng bản ghi MongoDB. Nếu cấu hình cũ cao hơn, hệ thống áp dụng 15 MB khi đọc. Các màn hình tải CV lấy giới hạn và định dạng từ `GET /api/cv-scoring/upload-policy` sau khi đăng nhập.
 
@@ -114,7 +123,9 @@ Trong cùng một tiến trình NestJS, các yêu cầu trùng nhau gửi đồn
 | `SCORING_VERSION` | `v2` | Đặt `v1` và khởi động lại backend để dùng lại công thức tổng hợp cũ. Bộ đọc file, nhận diện kỹ năng và xử lý lỗi vẫn dùng chung. |
 | `AI_SIDECAR_ENABLED` | `true` | Đặt `false` để chỉ dùng NestJS. |
 | `AI_SIDECAR_URL` | `http://127.0.0.1:8001` | Điểm kết nối dịch vụ Python. Chỉ đặt địa chỉ tin cậy vì NestJS gửi văn bản CV và JD tới đây. |
-| `AI_SIDECAR_TIMEOUT_MS` | `15000` | Thời gian chờ trước khi dùng điểm cơ sở. |
+| `AI_SIDECAR_TIMEOUT_MS` | `15000` | Thời gian chờ MiniLM và BERT, tính bằng mili giây. |
+| `AI_FIT_ENABLED` | `true` | Đặt `false` để tắt riêng phân loại CV–JD. |
+| `AI_FIT_TIMEOUT_MS` | `120000` | Thời gian chờ Qwen, tính bằng mili giây. Hai yêu cầu chạy song song. |
 
 ## Kiểm thử và đánh giá
 

@@ -1,5 +1,7 @@
 # Đánh giá bộ chấm CV
 
+Xem [đánh giá checkpoint 1.850](fit/README.md) để đối chiếu kết quả phân loại A/B/C trên 128 cặp CV–JD. Bài kiểm thử dưới đây tắt riêng Qwen để đo bộ chấm điểm trên thang 100.
+
 Bộ mẫu dùng để so sánh thay đổi trong mã nguồn. Cả 40 CV đều là dữ liệu giả lập, được tạo bằng [cùng một hàm](fixtures/cvs.ts) từ [tám tin tuyển dụng](fixtures/jobs.json). Bộ đánh giá tách biệt khỏi dữ liệu huấn luyện.
 
 ## Chạy lại
@@ -19,7 +21,7 @@ Chương trình trả mã thoát khác 0 khi thiếu mẫu, điểm nằm ngoài
 
 - Mỗi nghề có năm hồ sơ gồm đủ kỹ năng, thiếu kỹ năng, trái nghề, ít kinh nghiệm và CV dài với phần kỹ năng ở cuối. Hai tỷ lệ xếp hạng dựa trên tám cặp mỗi loại, so sánh bằng dấu lớn hơn nghiêm ngặt.
 - Nghề theo JD đo khả năng chọn đúng bộ trọng số khi đã biết tin tuyển dụng. Chỉ số không kèm JD đo nghề ghi trong CV. Nhiều mẫu có chức danh rõ ràng ở đầu trang.
-- `oldLocal` và `oldFull` lấy từ [kết quả gốc](fixtures/baseline.json) đo trên mã trước thay đổi tại `97e1357`. Chúng không được chạy lại bằng cách chuyển `SCORING_VERSION=v1`. Cờ này chỉ thay công thức tổng hợp.
+- `oldLocal` và `oldFull` lấy từ [kết quả gốc](fixtures/baseline.json) đo trên mã trước thay đổi tại `ef934f8` (mã cục bộ trước khi loại cache là `97e1357`). Cờ `SCORING_VERSION=v1` chỉ thay công thức tổng hợp.
 - `local` chạy hoàn toàn trong NestJS. Cột dự phòng 100% ở cấu hình này là có chủ đích. `semantic` thêm MiniLM và tắt NER. `full` dùng cả hai model.
 - Precision, recall và F1 được cộng gộp theo từng cặp CV và kỹ năng trong tập từ vựng có nhãn. Bí danh được quy về cùng một kỹ năng. Kết quả gồm cả nhận diện NER và đối chiếu tên trong văn bản. Điểm này không đo riêng chất lượng của BERT. Kỹ năng ngoài tập đã gán nhãn không được tính.
 - Độ trễ đo từng lần gọi bộ chấm nối tiếp, kể cả giao tiếp HTTP nếu có. Phép đo loại trừ đọc file, ghi MongoDB và thời gian khởi động model. P95 dùng thứ hạng làm tròn lên. Số liệu một lần chạy phụ thuộc vào máy và tải CPU.

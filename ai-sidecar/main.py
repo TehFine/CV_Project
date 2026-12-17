@@ -1,14 +1,15 @@
 """
 NexCV AI Sidecar — Python FastAPI
 ==================================
-Cung cấp 2 khả năng AI nâng cao được tích hợp từ HuggingFace:
+Cung cấp các khả năng AI chạy cục bộ:
 
 1. /analyze  → Phân tích toàn diện CV:
    - Semantic Similarity (all-MiniLM-L6-v2): đo độ khớp CV-JD theo ngữ nghĩa
    - Skill NER (yashpwr/resume-ner-bert-v2): trích xuất kỹ năng thực sự
    - Trả về điểm thành phần để NestJS blend vào pipeline
 
-2. /health   → Kiểm tra trạng thái sidecar + model đã load chưa
+2. /fit      → Phân loại mức phù hợp CV–JD bằng Qwen và LoRA
+3. /health   → Kiểm tra trạng thái sidecar và model
 
 Port: 8001 (NestJS ở 3000, Frontend ở 5173)
 """
@@ -20,6 +21,7 @@ import re
 import time
 import unicodedata
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Literal, Optional
 
 import numpy as np
@@ -29,7 +31,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from chunking import chunks, sample_sections
-from model_sources import EMBEDDING, NER, snapshot
+from model_sources import EMBEDDING, FIT_ARCHIVE, FIT_STEP, NER, QWEN, snapshot
 
 # ─── Logging ────────────────────────────────────────────────────────────────
 logging.basicConfig(
@@ -42,13 +44,16 @@ logger = logging.getLogger("nexcv-ai-sidecar")
 os.environ.setdefault("OMP_NUM_THREADS", "2")
 os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
 inference_lock = asyncio.Lock()
+fit_lock = asyncio.Lock()
+fit_classifier = None
+fit_status = "unavailable"
 embedding_model = None   # sentence-transformers/all-MiniLM-L6-v2
 ner_pipeline = None      # yashpwr/resume-ner-bert-v2
 
 
 # ─── Model Loading ───────────────────────────────────────────────────────────
 def load_models():
-    global embedding_model, ner_pipeline
+    global embedding_model, ner_pipeline, fit_status
 
     # 1. Embedding model (nhẹ nhất, load trước)
     logger.info("🔄 Đang tải Embedding model: sentence-transformers/all-MiniLM-L6-v2 ...")
@@ -78,6 +83,15 @@ def load_models():
         logger.error(f"❌ Lỗi tải NER model: {e}")
         ner_pipeline = None
 
+    # Check the pinned files without allocating Qwen for general CV scoring.
+    try:
+        base = Path(snapshot(QWEN))
+        files = (FIT_ARCHIVE, base / "config.json", base / "model.safetensors")
+        fit_status = "ready" if all(p.is_file() for p in files) else "unavailable"
+    except Exception:
+        fit_status = "unavailable"
+    logger.info("Qwen LoRA step=%d state=%s", FIT_STEP, fit_status)
+
 
 # ─── Lifespan (startup/shutdown) ─────────────────────────────────────────────
 @asynccontextmanager
@@ -87,7 +101,7 @@ async def lifespan(app: FastAPI):
     logger.info("=" * 60)
     load_models()
     logger.info("=" * 60)
-    logger.info("Đã kiểm tra cả hai model")
+    logger.info("Đã kiểm tra các model")
     logger.info("=" * 60)
     yield
     logger.info("🛑 AI Sidecar đang tắt...")
@@ -96,8 +110,8 @@ async def lifespan(app: FastAPI):
 # ─── FastAPI App ──────────────────────────────────────────────────────────────
 app = FastAPI(
     title="NexCV AI Sidecar",
-    description="HuggingFace-powered AI engine: Semantic Similarity + NER Skill Extraction",
-    version="2.0.0",
+    description="Semantic similarity, skill extraction and CV–JD classification",
+    version="2.1.0",
     lifespan=lifespan,
 )
 
@@ -117,6 +131,17 @@ class AnalyzeRequest(BaseModel):
     include_ner: bool = True
     required_skills: list[str] = Field(default_factory=list)
     skill_aliases: dict[str, list[str]] = Field(default_factory=dict)
+
+
+class FitRequest(BaseModel):
+    cv_text: str = Field(min_length=1, max_length=200_000)
+    jd_text: str = Field(min_length=1, max_length=100_000)
+
+
+class FitResponse(BaseModel):
+    label: Literal["A", "B", "C"]
+    checkpoint: int
+    truncated: bool
 
 
 class SkillEntity(BaseModel):
@@ -322,6 +347,8 @@ async def health():
         "status": "ok" if embedding_model is not None and ner_pipeline is not None else "degraded",
         "embedding_model": "loaded" if embedding_model is not None else "not loaded",
         "ner_model": "loaded" if ner_pipeline is not None else "not loaded",
+        "fit_model": fit_status,
+        "fit_checkpoint": FIT_STEP,
         "version": app.version,
     }
 
@@ -332,6 +359,40 @@ async def analyze(req: AnalyzeRequest):
         raise HTTPException(status_code=400, detail="CV cần ít nhất 50 ký tự.")
     async with inference_lock:
         return await run_in_threadpool(analyze_document, req)
+
+
+def predict_fit(req: FitRequest):
+    global fit_classifier, fit_status
+    if fit_classifier is None:
+        fit_status = "loading"
+        try:
+            from fit_classifier import Classifier
+            fit_classifier = Classifier()
+        except Exception:
+            fit_status = "error"
+            raise
+        fit_status = "loaded"
+    return fit_classifier.predict(req.cv_text, req.jd_text)
+
+
+@app.post("/fit", response_model=FitResponse)
+async def fit(req: FitRequest):
+    if not req.cv_text.strip() or not req.jd_text.strip():
+        raise HTTPException(status_code=400, detail="Cần cả CV và mô tả công việc.")
+    if fit_status in ("unavailable", "error"):
+        raise HTTPException(status_code=503, detail="Chưa thể nạp mô hình phân loại CV.")
+    # Avoid a backlog of CPU inferences after HTTP callers have timed out.
+    if fit_lock.locked():
+        raise HTTPException(status_code=503, detail="Mô hình phân loại CV đang bận.")
+    async with fit_lock:
+        started = time.monotonic()
+        try:
+            result = await run_in_threadpool(predict_fit, req)
+        except Exception as error:
+            logger.warning("Fit inference failed (%s)", type(error).__name__)
+            raise HTTPException(status_code=500, detail="Lỗi phân loại CV.") from None
+        logger.info("Fit step=%d ms=%d", FIT_STEP, (time.monotonic() - started) * 1000)
+        return result
 
 
 if __name__ == "__main__":

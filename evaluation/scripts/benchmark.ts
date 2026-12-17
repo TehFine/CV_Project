@@ -111,6 +111,8 @@ function summarize(rows: Row[]) {
 
 async function main() {
   process.env.SCORING_VERSION = "v2";
+  // This benchmark measures the numeric score, independently of A/B/C fit.
+  process.env.AI_FIT_ENABLED = "false";
   const runs: Record<string, Row[]> = {
     ...baseline,
     local: await run("local"),

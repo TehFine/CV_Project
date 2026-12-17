@@ -1,4 +1,4 @@
-"""Exercise both models offline, including tokenizers and inference."""
+"""Exercise the scoring models and optionally the fit checkpoint offline."""
 
 import argparse
 import os
@@ -7,7 +7,11 @@ from pathlib import Path
 
 os.environ["HF_HUB_OFFLINE"] = os.environ["TRANSFORMERS_OFFLINE"] = "1"
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from main import AnalyzeRequest, AnalyzeResponse, analyze_document, load_models
+from main import (
+    AnalyzeRequest, AnalyzeResponse, FitRequest, FitResponse,
+    analyze_document, load_models, predict_fit,
+)
+from model_sources import FIT_STEP
 
 
 def verify(request: AnalyzeRequest) -> AnalyzeResponse:
@@ -42,6 +46,7 @@ def verify_long_documents():
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--long", action="store_true", help="Also verify long CV and JD windows.")
+    parser.add_argument("--fit", action="store_true", help="Run the Qwen LoRA checkpoint on CPU.")
     args = parser.parse_args()
     load_models()
     short = verify(AnalyzeRequest(
@@ -53,3 +58,12 @@ if __name__ == "__main__":
         raise SystemExit("Unexpected skill score for the short CV.")
     if args.long:
         verify_long_documents()
+    if args.fit:
+        request = FitRequest(
+            cv_text="Backend developer. Built inventory APIs with Python, PostgreSQL and Docker.",
+            jd_text="Tuyển lập trình viên backend có kinh nghiệm Python, xây dựng API và Docker.",
+        )
+        fit = FitResponse(**predict_fit(request))
+        if fit.checkpoint != FIT_STEP or fit.truncated:
+            raise SystemExit("Unexpected fit checkpoint or truncation.")
+        print(f"Qwen LoRA step={fit.checkpoint} label={fit.label}")

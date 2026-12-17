@@ -1,6 +1,10 @@
 import { createHash } from 'node:crypto';
 import type { Job } from '../../jobs/schemas/job.schema';
-import { scoringVersion } from '../../ai-engine/scoring/scoring.types';
+import {
+  FIT_CHECKPOINT,
+  fitEnabled,
+  scoringVersion,
+} from '../../ai-engine/scoring/scoring.types';
 
 const digest = (data: string | Buffer) =>
   createHash('sha256').update(data).digest('hex');
@@ -22,6 +26,8 @@ export function jobHash(
       normalize(targetPosition) === normalize(job?.title)
         ? ''
         : normalize(targetPosition),
+      // A pre-checkpoint analysis must not satisfy a new CV–JD request.
+      ...(job && fitEnabled() ? [FIT_CHECKPOINT] : []),
     ]),
   );
 }

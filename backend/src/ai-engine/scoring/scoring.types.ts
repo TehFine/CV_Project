@@ -5,6 +5,27 @@ export type ScoringVersion = 'v1' | 'v2';
 export const scoringVersion = (): ScoringVersion =>
   process.env.SCORING_VERSION === 'v1' ? 'v1' : 'v2';
 
+export const FIT_CHECKPOINT = 1850;
+export const fitEnabled = () =>
+  process.env.AI_SIDECAR_ENABLED !== 'false' &&
+  process.env.AI_FIT_ENABLED !== 'false';
+
+// These are CV–JD classes. Grade A on the 100-point scale has a different meaning.
+export const FIT_LABELS = {
+  A: 'Không phù hợp',
+  B: 'Có tiềm năng phù hợp',
+  C: 'Phù hợp',
+} as const;
+export type FitAssessment =
+  | {
+      status: 'success';
+      checkpoint: typeof FIT_CHECKPOINT;
+      label: keyof typeof FIT_LABELS;
+      labelVi: (typeof FIT_LABELS)[keyof typeof FIT_LABELS];
+      truncated: boolean;
+    }
+  | { status: 'unavailable' | 'error' };
+
 export interface ScoringMetadata {
   role: string;
   hasJd: boolean;
@@ -17,6 +38,7 @@ export interface ScoringMetadata {
   weights: { base: number; semantic: number; skillMatch: number };
   semanticStatus: ModelStatus;
   nerStatus: ModelStatus;
+  fit?: FitAssessment;
   fallbackUsed: boolean;
   truncated: boolean;
   durationMs: number;

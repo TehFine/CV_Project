@@ -1,7 +1,14 @@
 import { SKILL_ALT_FORMS } from '../../cv-scoring/constants/knowledge-base';
 import { Injectable, Logger } from '@nestjs/common';
 import { isScore } from '../scoring/scoring-calculator';
-import type { ModelStatus, ScoringMetadata } from '../scoring/scoring.types';
+import {
+  FIT_CHECKPOINT,
+  FIT_LABELS,
+  fitEnabled,
+  type FitAssessment,
+  type ModelStatus,
+  type ScoringMetadata,
+} from '../scoring/scoring.types';
 
 export interface HuggingFaceAnalysis {
   semantic_score_100: number | null;
@@ -19,7 +26,27 @@ export interface SidecarHealth {
   status: string;
   embedding_model: string;
   ner_model: string;
+  fit_model?: string;
+  fit_checkpoint?: number;
   version: string;
+}
+
+export function parseFit(data: Record<string, unknown>): FitAssessment {
+  const { label, checkpoint, truncated } = data;
+  if (
+    checkpoint !== FIT_CHECKPOINT ||
+    (label !== 'A' && label !== 'B' && label !== 'C') ||
+    typeof truncated !== 'boolean'
+  ) {
+    return { status: 'error' };
+  }
+  return {
+    status: 'success',
+    checkpoint,
+    label,
+    labelVi: FIT_LABELS[label],
+    truncated,
+  };
 }
 
 function status(value: unknown, loaded: unknown, score: unknown): ModelStatus {
@@ -91,6 +118,53 @@ export class HuggingFaceService {
     Number(process.env.AI_SIDECAR_TIMEOUT_MS) > 0
       ? Number(process.env.AI_SIDECAR_TIMEOUT_MS)
       : 15000;
+  private readonly fitTimeout =
+    Number(process.env.AI_FIT_TIMEOUT_MS) > 0
+      ? Number(process.env.AI_FIT_TIMEOUT_MS)
+      : 120000;
+
+  private async post(
+    path: '/analyze' | '/fit',
+    body: Record<string, unknown>,
+    timeout: number,
+  ): Promise<Record<string, unknown> | null> {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeout);
+    try {
+      const response = await fetch(this.url + path, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        signal: controller.signal,
+      });
+      if (!response.ok) {
+        this.logger.warn(path + ' HTTP ' + response.status);
+        return null;
+      }
+      const data: unknown = await response.json();
+      return data && typeof data === 'object' && !Array.isArray(data)
+        ? (data as Record<string, unknown>)
+        : null;
+    } catch {
+      this.logger.warn(
+        path + (controller.signal.aborted ? ' timeout' : ' unavailable'),
+      );
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async classifyFit(cvText: string, jdText: string): Promise<FitAssessment> {
+    if (!fitEnabled() || !jdText.trim() || !cvText.trim())
+      return { status: 'unavailable' };
+    const data = await this.post(
+      '/fit',
+      { cv_text: cvText, jd_text: jdText },
+      this.fitTimeout,
+    );
+    return data ? parseFit(data) : { status: 'unavailable' };
+  }
 
   async analyze(
     cvText: string,
@@ -101,48 +175,24 @@ export class HuggingFaceService {
   ): Promise<HuggingFaceAnalysis | null> {
     if (process.env.AI_SIDECAR_ENABLED === 'false') return null;
     const start = Date.now();
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), this.timeout);
-    try {
-      const response = await fetch(this.url + '/analyze', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          cv_text: cvText,
-          jd_text: jdText || null,
-          include_ner: includeNer,
-          target_role: targetRole ?? null,
-          required_skills: requiredSkills,
-          skill_aliases: SKILL_ALT_FORMS,
-        }),
-        signal: controller.signal,
-      });
-      if (!response.ok) {
-        this.logger.warn('AI fallback HTTP ' + response.status);
-        return null;
-      }
-      const data = parseAnalysis(
-        (await response.json()) as Record<string, unknown>,
-      );
-      this.logger.log(
-        'Semantic=' +
-          data.semantic_status +
-          ' NER=' +
-          data.ner_status +
-          ' ms=' +
-          (Date.now() - start),
-      );
-      return data;
-    } catch {
-      this.logger.warn(
-        controller.signal.aborted
-          ? 'AI fallback (timeout)'
-          : 'AI fallback (connection or invalid response)',
-      );
-      return null;
-    } finally {
-      clearTimeout(timer);
-    }
+    const result = await this.post(
+      '/analyze',
+      {
+        cv_text: cvText,
+        jd_text: jdText || null,
+        include_ner: includeNer,
+        target_role: targetRole ?? null,
+        required_skills: requiredSkills,
+        skill_aliases: SKILL_ALT_FORMS,
+      },
+      this.timeout,
+    );
+    if (!result) return null;
+    const analysis = parseAnalysis(result);
+    this.logger.log(
+      `Semantic=${analysis.semantic_status} NER=${analysis.ner_status} ms=${Date.now() - start}`,
+    );
+    return analysis;
   }
 
   async checkHealth(): Promise<SidecarHealth | null> {

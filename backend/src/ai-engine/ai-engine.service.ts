@@ -1,4 +1,5 @@
 import {
+  fitEnabled,
   scoringVersion,
   type ScoringMetadata,
   type ScoringVersion,
@@ -222,12 +223,18 @@ export class AiEngineService {
             ),
           };
 
-    const hfAnalysis = await this.huggingFace.analyze(
-      cvText,
-      description || undefined,
-      primaryRole,
-      skills.required(description, jobTags),
-    );
+    // Fit is a separate task. A slow Qwen pass must not invalidate MiniLM/BERT.
+    const [hfAnalysis, fit] = await Promise.all([
+      this.huggingFace.analyze(
+        cvText,
+        description || undefined,
+        primaryRole,
+        skills.required(description, jobTags),
+      ),
+      hasJd && fitEnabled()
+        ? this.huggingFace.classifyFit(cvText, jdText)
+        : undefined,
+    ]);
     const semanticScore = hfAnalysis?.semantic_score_100 ?? null;
     const skillMatchScore = hfAnalysis?.skill_match_score ?? null;
     const { finalScore: finalOverall, weights } = blendScore(
@@ -246,8 +253,9 @@ export class AiEngineService {
       skillMatchScore,
       semanticStatus,
       nerStatus,
+      fit,
       processing: hfAnalysis?.processing,
-      fallbackUsed: [semanticStatus, nerStatus].some(
+      fallbackUsed: [semanticStatus, nerStatus, fit?.status].some(
         (status) => status === 'error' || status === 'unavailable',
       ),
       truncated: hfAnalysis?.processing?.truncated ?? false,

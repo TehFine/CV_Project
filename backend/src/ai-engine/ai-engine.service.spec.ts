@@ -6,6 +6,7 @@ import { AiEngineService } from './ai-engine.service';
 import {
   HuggingFaceService,
   parseAnalysis,
+  parseFit,
 } from './algorithms/huggingface.service';
 import { TfIdfService } from './algorithms/tfidf.service';
 import { KnnService } from './algorithms/knn.service';
@@ -23,21 +24,34 @@ describe('AI engine', () => {
     ReturnType<HuggingFaceService['analyze']>,
     Parameters<HuggingFaceService['analyze']>
   >();
+  const classifyFit = jest.fn<
+    ReturnType<HuggingFaceService['classifyFit']>,
+    Parameters<HuggingFaceService['classifyFit']>
+  >();
   beforeAll(async () => {
     const module = await Test.createTestingModule({ imports: [AiEngineModule] })
       .overrideProvider(HuggingFaceService)
-      .useValue({ analyze })
+      .useValue({ analyze, classifyFit })
       .compile();
     engine = module.get(AiEngineService);
     expert = module.get(ExpertSystemService);
   });
   beforeEach(() => {
     process.env.SCORING_VERSION = 'v2';
+    process.env.AI_SIDECAR_ENABLED = 'true';
+    process.env.AI_FIT_ENABLED = 'true';
     analyze.mockReset().mockResolvedValue(null);
+    classifyFit
+      .mockReset()
+      .mockResolvedValue(
+        parseFit({ checkpoint: 1850, label: 'A', truncated: false }),
+      );
   });
   afterEach(() => {
     jest.restoreAllMocks();
     delete process.env.SCORING_VERSION;
+    delete process.env.AI_SIDECAR_ENABLED;
+    delete process.env.AI_FIT_ENABLED;
   });
   it('does not use a long title as a job description', async () => {
     const result = await engine.analyzeCV({
@@ -53,6 +67,55 @@ describe('AI engine', () => {
     });
     expect(result.scoringMetadata?.categoryWeights?.keywords).toBe(0);
     expect(analyze.mock.calls[0][1]).toBeUndefined();
+    expect(classifyFit).not.toHaveBeenCalled();
+    expect(result.scoringMetadata?.fit).toBeUndefined();
+  });
+  it('preserves the numeric score and usable signals if fit times out or is disabled', async () => {
+    const input = {
+      cvText,
+      jobTitle: 'Backend',
+      jobDescription: 'Develop APIs',
+      jobRequirements: ['Docker'],
+      jobTags: ['PostgreSQL'],
+    };
+    analyze.mockResolvedValue(
+      parseAnalysis({
+        embedding_available: true,
+        ner_available: true,
+        semantic_status: 'success',
+        ner_status: 'success',
+        semantic_score_100: 80,
+        skill_match_score: 90,
+      }),
+    );
+    const complete = await engine.analyzeCV(input);
+    expect(classifyFit).toHaveBeenCalledWith(
+      cvText,
+      'Backend Develop APIs Docker PostgreSQL',
+    );
+    expect(complete.scoringMetadata?.fit).toMatchObject({
+      status: 'success',
+      label: 'A',
+      checkpoint: 1850,
+    });
+    classifyFit.mockResolvedValue({ status: 'unavailable' });
+    const partial = await engine.analyzeCV(input);
+    expect(partial.scoringMetadata).toMatchObject({
+      fallbackUsed: true,
+      fit: { status: 'unavailable' },
+      semanticScore: 80,
+      skillMatchScore: 90,
+    });
+    process.env.AI_FIT_ENABLED = 'false';
+    const disabled = await engine.analyzeCV(input);
+    expect(classifyFit).toHaveBeenCalledTimes(2);
+    expect(disabled.scoringMetadata?.fit).toBeUndefined();
+    expect(disabled.scoringMetadata?.fallbackUsed).toBe(false);
+    for (const r of [partial, disabled]) {
+      expect(r.overall).toBe(complete.overall);
+      expect(r.grade).toBe(complete.grade);
+      expect(r.review).toBe(complete.review);
+    }
   });
   it('uses the final score for expert feedback and respects a short JD', async () => {
     const feedback = jest.spyOn(expert, 'analyze');
@@ -150,6 +213,7 @@ describe('AI engine', () => {
     });
     expect(result.isValidCv).toBe(false);
     expect(analyze).not.toHaveBeenCalled();
+    expect(classifyFit).not.toHaveBeenCalled();
   });
   it('retains the previous formula as an explicit switch', async () => {
     process.env.SCORING_VERSION = 'v1';

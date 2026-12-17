@@ -85,14 +85,18 @@ export default function ScoringModal({
             </div>
           )}
 
-          {/* Result */}
-          {scoringResult && (
+          {scoringLoading && (
+            <p role="status" className="mt-3 text-sm text-slate-600">
+              Đang đối chiếu CV với yêu cầu tuyển dụng. Lần đầu có thể mất hơn một phút.
+            </p>
+          )}
+          {scoringResult && !scoringLoading && (
             <div className="p-5 bg-[#F8FAFC] rounded-xl border border-border">
               <div className="text-center mb-4">
                 <div className="text-5xl font-black leading-none" style={{ color: scoreColor(scoreVal) }}>
                   {scoreVal}/100
                 </div>
-                <div className="text-xs font-bold text-muted-foreground mt-1">ĐIỂM PHÙ HỢP</div>
+                <div className="text-xs font-bold text-muted-foreground mt-1">ĐIỂM CV</div>
                 {scoringResult.reused && (
                   <div className="mt-2">
                     <span className="text-[10px] px-[8px] py-[2px] bg-blue-100 text-blue-800 rounded font-bold">

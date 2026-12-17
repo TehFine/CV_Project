@@ -18,6 +18,7 @@ import { EmployerModule } from '../src/employer/employer.module';
 import {
   HuggingFaceService,
   parseAnalysis,
+  parseFit,
 } from '../src/ai-engine/algorithms/huggingface.service';
 
 type CandidateScore = Awaited<ReturnType<CvScoringService['scoreCandidateCV']>>;
@@ -47,6 +48,11 @@ describe('CV scoring with an isolated MongoDB', () => {
     ReturnType<HuggingFaceService['analyze']>,
     Parameters<HuggingFaceService['analyze']>
   >();
+  const classifyFit = jest.fn<
+    ReturnType<HuggingFaceService['classifyFit']>,
+    Parameters<HuggingFaceService['classifyFit']>
+  >();
+  const fit = parseFit({ checkpoint: 1850, label: 'B', truncated: true });
   const available = parseAnalysis({
     semantic_score_100: 80,
     skill_match_score: 90,
@@ -67,7 +73,7 @@ describe('CV scoring with an isolated MongoDB', () => {
       ],
     })
       .overrideProvider(HuggingFaceService)
-      .useValue({ analyze })
+      .useValue({ analyze, classifyFit })
       .compile();
     app = module.createNestApplication();
     app.useGlobalPipes(
@@ -113,6 +119,9 @@ describe('CV scoring with an isolated MongoDB', () => {
 
   beforeEach(() => {
     analyze.mockReset().mockResolvedValue(available);
+    classifyFit.mockReset().mockResolvedValue(fit);
+    process.env.AI_SIDECAR_ENABLED = 'true';
+    process.env.AI_FIT_ENABLED = 'true';
     process.env.SCORING_VERSION = 'v2';
   });
 
@@ -142,9 +151,12 @@ describe('CV scoring with an isolated MongoDB', () => {
     const first = analysisOf(await score(bytes, 'CV.docx').expect(201));
     expect(first.scoringVersion).toBe('v2');
     expect(first.scoringMetadata?.role).toBe('backend');
+    expect(first.scoringMetadata?.fit).toEqual(fit);
     expect(first.id).not.toBe(String(old._id));
     const same = analysisOf(await score(bytes, 'renamed.docx').expect(201));
     expect(same).toMatchObject({ id: first.id, reused: true });
+    expect(same.scoringMetadata?.fit).toEqual(fit);
+    expect(classifyFit).toHaveBeenCalledTimes(1);
     expect(analyze).toHaveBeenCalledTimes(1);
     const changed = Buffer.concat([bytes, Buffer.from('\n')]);
     expect(analysisOf(await score(changed, 'CV.docx').expect(201)).id).not.toBe(
@@ -170,6 +182,24 @@ describe('CV scoring with an isolated MongoDB', () => {
       .expect(200);
     expect(history.body).toHaveLength(6);
     expect(json<CvScore[]>(history)[0]).not.toHaveProperty('pdfBuffer');
+    expect(json<CvScore[]>(history)[0].scoringMetadata?.fit).toEqual(fit);
+  });
+
+  it('avoids pre-checkpoint and incomplete matches when fit is enabled', async () => {
+    const upload = () => score(fixture('docx'), 'fit.docx', 'Fit test');
+    process.env.AI_FIT_ENABLED = 'false';
+    const old = analysisOf(await upload().expect(201));
+    expect(old.scoringMetadata?.fit).toBeUndefined();
+    process.env.AI_FIT_ENABLED = 'true';
+    classifyFit.mockResolvedValueOnce({ status: 'unavailable' });
+    const partial = analysisOf(await upload().expect(201));
+    expect(partial.id).not.toBe(old.id);
+    expect(partial.scoringMetadata?.fallbackUsed).toBe(true);
+    const complete = analysisOf(await upload().expect(201));
+    expect(complete.id).not.toBe(partial.id);
+    expect(complete.scoringMetadata?.fit).toEqual(fit);
+    expect(analysisOf(await upload().expect(201)).id).toBe(complete.id);
+    expect(classifyFit).toHaveBeenCalledTimes(2);
   });
 
   it('never caches a fallback as a successful analysis', async () => {
@@ -335,6 +365,8 @@ describe('CV scoring with an isolated MongoDB', () => {
       reused: true,
     });
     expect(first.score).toBe(Math.max(1, Math.round(first.overall / 10)));
+    expect(first.scoringMetadata?.fit).toEqual(fit);
+    expect(reused.scoringMetadata?.fit).toEqual(fit);
     expect(
       await connection
         .model<CvScore>('CvScore')
@@ -347,6 +379,9 @@ describe('CV scoring with an isolated MongoDB', () => {
       .expect(200);
     const applied = json<{ data: Applicant[] }>(apps).data[0];
     expect(applied.ai_score.overall_score).toBe(first.overall);
+    expect(applied.ai_score).toMatchObject({
+      analysis: { scoringMetadata: { fit } },
+    });
     expect(applied.resume.title).toBe('Hồ sơ.docx');
     expect(applied.ai_score.is_outdated).toBe(false);
     await connection

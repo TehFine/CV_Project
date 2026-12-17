@@ -356,16 +356,18 @@ export default function CVUploadPage() {
             {status === 'uploading' ? (
               <Card>
                 <CardContent className="py-12 text-center">
-                  <div className="w-16 h-16 rounded-full bg-linear-to-br from-primary to-violet-600 flex items-center justify-center mx-auto mb-5 animate-pulse">
-                    <Sparkles className="h-7 w-7 text-white" />
-                  </div>
-                  <h3 className="font-bold text-lg text-foreground mb-1">AI đang phân tích CV</h3>
+                  <Loader2 aria-hidden="true" className="mx-auto mb-5 size-8 text-primary motion-safe:animate-spin" />
+                  <h3 role="status" className="font-bold text-lg text-foreground mb-1">
+                    {progress < 100 ? 'Đang tải CV lên' : jobId ? 'Đang đối chiếu CV với công việc' : 'Đang phân tích CV'}
+                  </h3>
                   <p className="text-sm text-muted-foreground mb-6">{file?.name}</p>
-                  <div className="h-2 bg-muted rounded-full overflow-hidden mb-2 max-w-xs mx-auto">
-                    <div className="h-full rounded-full bg-linear-to-r from-primary to-violet-500 transition-all duration-300" style={{ width: `${progress}%` }} />
-                  </div>
-                  <p className="text-sm font-semibold text-violet-600">{progress}%</p>
-                  <p className="text-xs text-muted-foreground mt-2">Đang kiểm tra nội dung và kỹ năng…</p>
+                  {progress < 100 ? (
+                    <progress aria-label="Tải CV lên" className="h-2 w-full max-w-xs accent-primary" value={progress} max={100} />
+                  ) : (
+                    <p className="text-sm text-muted-foreground">
+                      {jobId ? 'Hệ thống đang so sánh kinh nghiệm và kỹ năng với yêu cầu tuyển dụng. Lần đầu có thể mất hơn một phút.' : 'Hệ thống đang kiểm tra nội dung và kỹ năng.'}
+                    </p>
+                  )}
                 </CardContent>
               </Card>
             ) : (
