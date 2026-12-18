@@ -185,6 +185,32 @@ describe('CV scoring with an isolated MongoDB', () => {
     expect(json<CvScore[]>(history)[0].scoringMetadata?.fit).toEqual(fit);
   });
 
+  it('stores and reuses v3 quality and fit separately from v2 without a sidecar', async () => {
+    const upload = () => score(fixture('docx'), 'local.docx', 'local fit v3');
+    const old = analysisOf(await upload().expect(201));
+    process.env.SCORING_VERSION = 'v3';
+    analyze.mockClear();
+    classifyFit.mockClear();
+    const local = analysisOf(await upload().expect(201));
+    expect(local.id).not.toBe(old.id);
+    expect(local.scoringVersion).toBe('v3');
+    expect(local.scoringMetadata?.localFit?.method).toBe('XGBoost');
+    expect(local.scoringMetadata?.fit).toBeUndefined();
+    expect(local.scoringMetadata?.fallbackUsed).toBe(false);
+    process.env.AI_SIDECAR_ENABLED = 'false';
+    const reused = analysisOf(await upload().expect(201));
+    expect(reused).toMatchObject({
+      id: local.id,
+      reused: true,
+      overall: local.overall,
+    });
+    expect(reused.scoringMetadata?.localFit).toEqual(
+      local.scoringMetadata?.localFit,
+    );
+    expect(analyze).not.toHaveBeenCalled();
+    expect(classifyFit).not.toHaveBeenCalled();
+  });
+
   it('avoids pre-checkpoint and incomplete matches when fit is enabled', async () => {
     const upload = () => score(fixture('docx'), 'fit.docx', 'Fit test');
     process.env.AI_FIT_ENABLED = 'false';

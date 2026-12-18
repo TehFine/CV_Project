@@ -27,7 +27,9 @@ export function jobHash(
         ? ''
         : normalize(targetPosition),
       // A pre-checkpoint analysis must not satisfy a new CV–JD request.
-      ...(job && fitEnabled() ? [FIT_CHECKPOINT] : []),
+      ...(job && scoringVersion() !== 'v3' && fitEnabled()
+        ? [FIT_CHECKPOINT]
+        : []),
     ]),
   );
 }

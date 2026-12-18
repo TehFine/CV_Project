@@ -1,8 +1,8 @@
 # NexCV — Hệ thống thông minh hỗ trợ đánh giá CV
 
-**Bài toán môn Hệ thống thông minh** là suy ra cấp độ kinh nghiệm, đánh giá hồ sơ theo nghề và giải thích kết quả từ văn bản CV cùng mô tả công việc (JD) nếu có. Bộ chấm v2 chạy trực tiếp bằng NestJS, không cần LLM, khóa API, Python hay GPU.
+**Bài toán môn Hệ thống thông minh** là suy ra cấp độ kinh nghiệm, đánh giá hồ sơ theo nghề và giải thích kết quả từ văn bản CV cùng mô tả công việc (JD) nếu có. Bộ chấm v3 chạy trực tiếp bằng NestJS, không cần LLM, khóa API, Python hay GPU.
 
-**[Đọc cơ sở lý thuyết, công thức, bài báo gốc dạng PDF và thí nghiệm kiểm chứng](docs/he-thong-thong-minh.md)**
+**[Quy trình v3 từ PDF đến điểm chất lượng và nhãn phù hợp CV–JD](docs/co-che-cham-diem-cv.md)** · [Kết quả v3](evaluation/local-fit/README.md) · [Cơ sở lý thuyết của v2 và bài báo gốc](docs/he-thong-thong-minh.md)
 
 | Câu hỏi hệ thống giải quyết | Thuật toán hoặc tri thức được sử dụng |
 | --- | --- |
@@ -10,7 +10,7 @@
 | Ứng viên chưa ghi cấp bậc thì suy ra thế nào? | Hệ chuyên gia với 12 luật có thứ tự ưu tiên, suy diễn tiến một lượt |
 | Kỹ năng và kinh nghiệm được biểu diễn ra sao? | Từ điển theo nghề, bí danh, biểu thức chính quy và hợp khoảng thời gian |
 | Khi chưa chọn tin, hồ sơ giống mẫu nào? | Độ tương đồng Jaccard và hồi quy k‑NN có trọng số trên tối đa 3 mẫu cùng nghề |
-| Khi có JD, CV đáp ứng yêu cầu nào? | TF‑IDF, cosine, độ phủ từ và độ phủ yêu cầu có trọng số |
+| CV có phù hợp với tin tuyển dụng không? | TF‑IDF, BM25, khớp kỹ năng và phân loại bằng XGBoost trên CPU |
 | Vì sao hai nghề cho điểm khác nhau? | Tổng có trọng số theo nghề, chuẩn hóa lại khi thiếu tiêu chí |
 
 **Ví dụ suy luận.** Với cùng ba năm kinh nghiệm và dấu hiệu microservices, hệ thống suy ra Middle. Khi hồ sơ đề cập thêm system design, luật Senior ưu tiên 80 được chọn trước luật Middle ưu tiên 65. Cả hai hồ sơ thử nghiệm đều không ghi cấp bậc. [Chạy lại 12 tình huống và kiểm tra từng thành phần điểm](evaluation/README.md).
@@ -30,15 +30,16 @@ Từ thư mục gốc của dự án, cài các gói Node.js, bao gồm cả dev
 
 Lần đầu chạy, `mongodb-memory-server` cần tải bản MongoDB phù hợp với máy. Nếu đã có binary, đặt `MONGOMS_SYSTEM_BINARY` bằng đường dẫn tuyệt đối tới `mongod`. Tùy chọn `MONGOMS_RUNTIME_DOWNLOAD=false` ngăn tải thêm khi khởi động.
 
-Để trình bày đúng phạm vi môn học, chạy lệnh sau từ thư mục gốc. Cờ tắt dịch vụ Python loại cả ba mô hình học sâu khỏi luồng chấm. Cờ v2 chọn công thức được phân tích trong báo cáo.
+Để trình bày đúng phạm vi môn học, chạy lệnh sau từ thư mục gốc. Chế độ mặc định v3 chạy cục bộ. Lệnh sau chỉ rõ cấu hình để tránh dùng phiên bản cũ trong môi trường đã có sẵn.
 
 ```bash
-AI_SIDECAR_ENABLED=false SCORING_VERSION=v2 ./start-all.sh
+SCORING_VERSION=v3 AI_SIDECAR_ENABLED=false ./start-all.sh
 ```
 
-Để kiểm chứng thuật toán chỉ với các gói backend đã cài, chạy hai lệnh sau. Các phép thử này không cần mở giao diện hay khởi động MongoDB.
+Để kiểm chứng v3 và đối chiếu các ví dụ v2 với các gói backend đã cài, chạy các lệnh sau. Các phép thử này không cần mở giao diện hay khởi động MongoDB.
 
 ```bash
+npm --prefix backend test -- --runInBand local-fit.spec.ts
 backend/node_modules/.bin/ts-node --project backend/tsconfig.json evaluation/scripts/verify-local.ts
 bash evaluation/run.sh --local
 ```
@@ -53,7 +54,7 @@ Khi chạy ứng dụng, mở [giao diện](http://127.0.0.1:5173) và kiểm tr
 | Nhà tuyển dụng | employer_demo@nexcv.vn | demo123 |
 | Quản trị viên | admin@nexcv.vn | admin123 |
 
-Để chấm theo JD, đăng nhập bằng tài khoản ứng viên, mở tin **Node.js Backend Developer**, chọn **Xem mức độ phù hợp** và tải [CV mẫu](backend/test/fixtures/resume.pdf) lên. Nhà tuyển dụng có thể mở danh sách ứng viên của tin rồi chọn **Chấm điểm CV bằng AI**. Trên dữ liệu demo, hồ sơ này đạt **68/100** khi đối chiếu tin đầy đủ và **70/100** khi chấm chung. Các điểm này dùng để kiểm tra công thức.
+Để chấm theo JD, đăng nhập bằng tài khoản ứng viên, mở tin **Node.js Backend Developer**, chọn **Xem mức độ phù hợp** và tải [CV mẫu](backend/test/fixtures/resume.pdf) lên. Nhà tuyển dụng có thể mở danh sách ứng viên của tin rồi chọn **Chấm điểm CV bằng AI**. Ở v3, cùng một hồ sơ giữ nguyên điểm chất lượng khi đổi tin. Khi có JD, xem thêm điểm phù hợp riêng và kỹ năng khớp. Mốc 68/100 theo tin và 70/100 khi chấm chung thuộc bản đối chứng v2.
 
 Có thể đổi cổng khi máy đang chạy dịch vụ khác.
 
@@ -63,7 +64,7 @@ AI_SIDECAR_ENABLED=false PORT=3100 NEXCV_WEB_PORT=5174 NEXCV_MONGO_PORT=27019 ./
 
 ## Mở rộng tùy chọn ngoài phạm vi kiểm chứng
 
-Nếu chạy `./start-all.sh` với cấu hình mặc định, script sẽ thử khởi động [dịch vụ Python](ai-sidecar/README.md). MiniLM và BERT có thể bổ sung điểm ngữ nghĩa và kỹ năng. Qwen2.5-1.5B-Instruct cùng [adapter LoRA bước 1.850](ai-sidecar/checkpoints/fit-1850/adapter-step-1850.zip) trả nhãn phù hợp riêng. Đặt riêng `AI_FIT_ENABLED=false` vẫn cho phép hai mô hình còn lại chạy.
+Chỉ các phiên bản cũ v1/v2 mới có thể bật [dịch vụ Python](ai-sidecar/README.md). MiniLM và BERT có thể bổ sung điểm ngữ nghĩa và kỹ năng. Qwen2.5-1.5B-Instruct cùng [adapter LoRA bước 1.850](ai-sidecar/checkpoints/fit-1850/adapter-step-1850.zip) trả nhãn phù hợp riêng. Đặt riêng `AI_FIT_ENABLED=false` vẫn cho phép hai mô hình còn lại chạy.
 
 Phần mở rộng cần tải mô hình nền theo [hướng dẫn cài đặt](ai-sidecar/README.md). Có thể kiểm tra [trạng thái dịch vụ](http://127.0.0.1:8001/health), [kết quả phân loại CV–JD](evaluation/fit/README.md) và [mã huấn luyện](training/cv-feedback-vi/README.md) riêng.
 
@@ -74,11 +75,11 @@ Phần mở rộng cần tải mô hình nền theo [hướng dẫn cài đặt]
 3. Chạy mỗi lệnh dưới đây trong một terminal riêng, bắt đầu tại thư mục gốc.
 
 ```bash
-(cd backend && AI_SIDECAR_ENABLED=false npm run start:dev)
+(cd backend && SCORING_VERSION=v3 AI_SIDECAR_ENABLED=false npm run start:dev)
 (cd frontend && npm run dev)
 ```
 
-Nếu dùng phần mở rộng, khởi động `bash ai-sidecar/start.sh` riêng và đặt `AI_SIDECAR_ENABLED=true` cho backend. **Không chạy `npm run seed` trên cơ sở dữ liệu cần giữ.** Script seed cũ có bước xóa dữ liệu tin tuyển dụng, đơn ứng tuyển và điểm CV.
+Nếu cần chạy lại đối chứng cũ có mô hình, khởi động `bash ai-sidecar/start.sh` riêng và đặt `SCORING_VERSION=v2 AI_SIDECAR_ENABLED=true AI_FIT_ENABLED=true` cho backend. **Không chạy `npm run seed` trên cơ sở dữ liệu cần giữ.** Script seed cũ có bước xóa dữ liệu tin tuyển dụng, đơn ứng tuyển và điểm CV.
 
 ## Dùng systemd cho demo có dịch vụ Python
 
@@ -98,15 +99,20 @@ Dùng `systemctl --user stop nexcv-frontend nexcv-backend nexcv-sidecar` để d
 
 ## Cách chấm CV
 
-**Chế độ môn học** trả điểm CV từ 0 đến 100, hạng A–D, cấp độ suy ra, căn cứ và nhận xét tiếng Việt theo luật. Mỗi kết quả chấm có thể kiểm tra qua `scoringMetadata`. Khi tắt dịch vụ Python, `weights.base` bằng 1, hai trọng số bổ sung bằng 0 và không có nhãn `fit`.
+**Chế độ môn học v3** tách hai câu hỏi.
 
-**Chế độ mở rộng** có thể trả thêm `scoringMetadata.fit` ở mức A (Không phù hợp), B (Có tiềm năng phù hợp) hoặc C (Phù hợp). Nhãn này độc lập với điểm và hạng A–D của CV.
+- **CV được trình bày và mô tả năng lực tốt đến đâu?** `overall` và hạng A–D chỉ dùng CV, gồm điểm theo nghề tự nhận diện và ước lượng k‑NN khi đủ dữ kiện. Cột từ khóa JD bị loại khỏi điểm chất lượng, các trọng số còn lại được chuẩn hóa.
+- **CV khớp với công việc này đến đâu?** Khi có mô tả, yêu cầu hoặc thẻ công việc, `scoringMetadata.localFit` trả điểm 0–100, nhãn A/B/C, độ tương đồng TF‑IDF, BM25 chuẩn hóa, kỹ năng khớp và thiếu. Khuyến nghị tuyển dụng dùng nhãn này. Nhãn A ở đây là “Không phù hợp”, khác với hạng A của CV.
+
+[Huấn luyện và kiểm thử v3](training/local-fit/README.md) sử dụng 6.294 cặp train và 1.693 cặp validation. [Tham số đã học](backend/src/ai-engine/algorithms/fit-v3.json) nằm trong backend. Giao diện chỉ cần chạy ứng dụng, không cần cài Python để dự đoán.
+
+**Chế độ mở rộng của v2** có thể trả thêm `scoringMetadata.fit` ở mức A (Không phù hợp), B (Có tiềm năng phù hợp) hoặc C (Phù hợp). Nhãn này độc lập với điểm và hạng A–D của CV.
 
 Backend kiểm tra kích thước, phần mở rộng và nội dung file. Giới hạn mặc định là 10 MB. Quản trị viên có thể đặt từ 1 đến 15 MB. Mức 15 MB chừa chỗ cho thông tin và điểm số trong cùng bản ghi MongoDB. Nếu cấu hình cũ cao hơn, hệ thống áp dụng 15 MB khi đọc. Các màn hình tải CV lấy giới hạn và định dạng từ `GET /api/cv-scoring/upload-policy` sau khi đăng nhập.
 
 PDF dùng PDF.js, DOCX dùng Mammoth, DOC dùng Antiword. File không đọc được hoặc không đạt kiểm tra nội dung CV sẽ không tạo bản ghi điểm.
 
-Phiên bản mặc định `SCORING_VERSION=v2` nhận diện nghề, chuẩn hóa từng tiêu chí về 0–100 rồi dùng [bảng trọng số theo nghề](backend/src/ai-engine/scoring/scoring-weights.ts). Kỹ năng viết khác nhau như Node.js và NodeJS được tính một lần. Các tiêu chí trình bày dựa trên văn bản trích xuất, không đánh giá trực tiếp hình ảnh hay layout trang.
+Cả v2 và v3 đều nhận diện nghề, chuẩn hóa từng tiêu chí về 0–100 rồi dùng [bảng trọng số theo nghề](backend/src/ai-engine/scoring/scoring-weights.ts). Kỹ năng viết khác nhau như Node.js và NodeJS được tính một lần. Các tiêu chí trình bày dựa trên văn bản trích xuất, không đánh giá trực tiếp hình ảnh hay layout trang.
 
 | Nghề | Kỹ năng | Kinh nghiệm | Học vấn | Trình bày | Từ khóa |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -120,10 +126,10 @@ Phiên bản mặc định `SCORING_VERSION=v2` nhận diện nghề, chuẩn h�
 | An toàn thông tin | 40% | 30% | 15% | 7% | 8% |
 | Mặc định | 35% | 30% | 15% | 10% | 10% |
 
-- Khi có mô tả công việc (JD), mục từ khóa kết hợp 60% độ phủ yêu cầu và thẻ kỹ năng với 40% điểm kết hợp cosine TF‑IDF và độ phủ từ của JD. Dịch vụ BM25 tính cả `coverageScore` và `bm25Score`. Chỉ `coverageScore` đi vào công thức. Nếu chỉ một phép đo dùng được, phép đo đó chiếm toàn bộ mục.
+- Riêng v2 khi có mô tả công việc (JD), mục từ khóa kết hợp 60% độ phủ yêu cầu và thẻ kỹ năng với 40% điểm kết hợp cosine TF‑IDF và độ phủ từ của JD. Dịch vụ BM25 tính cả `coverageScore` và `bm25Score`. Chỉ `coverageScore` đi vào công thức. Nếu chỉ một phép đo dùng được, phép đo đó chiếm toàn bộ mục.
 - Mốc thời gian làm việc có thể dùng năm, tháng/năm hoặc tên tháng tiếng Việt và tiếng Anh. Bộ chấm gộp các khoảng trùng nhau theo tháng và lấy số năm tròn. Hệ thống dựa vào tiêu đề để tách mục kinh nghiệm khỏi học vấn, nên kết quả có thể thiếu chính xác khi file mất tiêu đề hoặc xuống dòng.
 - Khi thiếu tín hiệu từ khóa, hệ thống bỏ mục này và chia lại các trọng số còn lại theo tỷ lệ. Chỉ nhập chức danh chưa tạo thành JD. Khi không có JD và KNN có mẫu gần, điểm cơ sở gồm 80% điểm theo nghề và 20% ước lượng KNN.
-- Dịch vụ Python cung cấp hai tín hiệu bổ sung. Khi thiếu tín hiệu, trọng số tương ứng trở về điểm cơ sở theo bảng dưới. Điểm 0 hợp lệ vẫn tham gia phép tính.
+- Chỉ với phiên bản cũ, dịch vụ Python có thể cung cấp hai tín hiệu bổ sung. Khi thiếu tín hiệu, trọng số tương ứng trở về điểm cơ sở theo bảng dưới. Điểm 0 hợp lệ vẫn tham gia phép tính.
 
 | Tín hiệu dùng được | Điểm cơ sở | Ngữ nghĩa | Khớp kỹ năng |
 | --- | ---: | ---: | ---: |
@@ -142,11 +148,11 @@ Trong cùng một tiến trình NestJS, các yêu cầu trùng nhau gửi đồn
 
 | Biến backend | Mặc định | Công dụng |
 | --- | --- | --- |
-| `SCORING_VERSION` | `v2` | Đặt `v1` và khởi động lại backend để dùng lại công thức tổng hợp cũ. Bộ đọc file, nhận diện kỹ năng và xử lý lỗi vẫn dùng chung. |
-| `AI_SIDECAR_ENABLED` | `true` | Đặt `false` để chỉ dùng NestJS. |
+| `SCORING_VERSION` | `v3` | V3 luôn chạy cục bộ. Đặt `v2` hoặc `v1` để đối chiếu công thức cũ. |
+| `AI_SIDECAR_ENABLED` | Tắt trong v3 | Chỉ có hiệu lực ở v1/v2. Đặt `false` để chấm v2 cục bộ. |
 | `AI_SIDECAR_URL` | `http://127.0.0.1:8001` | Điểm kết nối dịch vụ Python. Chỉ đặt địa chỉ tin cậy vì NestJS gửi văn bản CV và JD tới đây. |
 | `AI_SIDECAR_TIMEOUT_MS` | `15000` | Thời gian chờ MiniLM và BERT, tính bằng mili giây. |
-| `AI_FIT_ENABLED` | `true` | Đặt `false` để tắt riêng phân loại CV–JD. |
+| `AI_FIT_ENABLED` | Tắt trong v3 | Điều khiển riêng Qwen ở v1/v2. Không ảnh hưởng tới XGBoost. |
 | `AI_FIT_TIMEOUT_MS` | `120000` | Thời gian chờ Qwen, tính bằng mili giây. Hai yêu cầu chạy song song. |
 
 ## Kiểm thử và đánh giá

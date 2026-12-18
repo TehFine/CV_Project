@@ -415,7 +415,7 @@ export default function CVUploadPage() {
                 {/* Target position */}
                 <Card>
                   <CardContent className="p-5">
-                    <Label className="mb-2 block flex items-center gap-1.5"><Target className="h-4 w-4 text-primary" /> Vị trí ứng tuyển <span className="text-muted-foreground font-normal text-xs ml-1">(tuỳ chọn — AI sẽ đánh giá chính xác hơn)</span></Label>
+                    <Label className="mb-2 block flex items-center gap-1.5"><Target className="h-4 w-4 text-primary" /> Vị trí ứng tuyển <span className="text-muted-foreground font-normal text-xs ml-1">(tùy chọn)</span></Label>
                     <Input value={targetPos} onChange={e => setTargetPos(e.target.value)} placeholder="VD: Frontend Developer, Product Manager..." />
                   </CardContent>
                 </Card>
@@ -441,7 +441,7 @@ export default function CVUploadPage() {
                       { icon: Briefcase, title: 'Kinh nghiệm', desc: 'Chất lượng và tính liên quan' },
                       { icon: GraduationCap, title: 'Học vấn & Chứng chỉ', desc: 'Bằng cấp, chứng chỉ chuyên môn' },
                       { icon: FileText, title: 'Định dạng & Trình bày', desc: 'Cấu trúc và nội dung văn bản trích xuất' },
-                      { icon: Search, title: 'Từ khóa & ATS', desc: 'Tối ưu cho hệ thống lọc tự động' },
+                      { icon: Search, title: 'Phù hợp với công việc', desc: 'Đối chiếu từ khóa và kỹ năng khi có tin tuyển dụng' },
                     ].map(item => {
                       const IconComp = item.icon
                       return (

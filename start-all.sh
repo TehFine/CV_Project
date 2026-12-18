@@ -55,7 +55,8 @@ trap stop_demo EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-if [[ ${AI_SIDECAR_ENABLED:-true} != false ]] && check_port "$sidecar_port"; then
+export SCORING_VERSION=${SCORING_VERSION:-v3}
+if [[ $SCORING_VERSION =~ ^v[12]$ && ${AI_SIDECAR_ENABLED:-true} != false ]] && check_port "$sidecar_port"; then
   setsid bash ai-sidecar/start.sh >"$logs/ai.log" 2>&1 &
   ai_pid=$!
   children+=("$ai_pid")

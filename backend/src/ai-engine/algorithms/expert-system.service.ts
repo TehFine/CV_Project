@@ -16,6 +16,7 @@
  * ─────────────────────────────────────────────────────────────
  */
 import { Injectable } from '@nestjs/common';
+import type { LocalFit } from '../scoring/scoring.types';
 import {
   POSITIVE_IMPACT_PHRASES,
   normalizeText,
@@ -34,6 +35,7 @@ export type ExperienceLevel =
   | 'Senior'
   | 'Lead';
 export type HireRecommendation =
+  | 'Chưa có mô tả công việc'
   | 'Nên mời phỏng vấn'
   | 'Cân nhắc'
   | 'Không phù hợp';
@@ -420,10 +422,20 @@ export class ExpertSystemService {
     level: ExperienceLevel,
     missingSkills: string[],
     projectQuality: ProjectQuality,
+    localFit?: LocalFit | null,
   ): EmployerInsight {
     // Hire recommendation
     let hire_recommendation: HireRecommendation;
-    if (overallScore >= 72) {
+    if (localFit === null) {
+      hire_recommendation = 'Chưa có mô tả công việc';
+    } else if (localFit) {
+      const choices = {
+        A: 'Không phù hợp',
+        B: 'Cân nhắc',
+        C: 'Nên mời phỏng vấn',
+      } as const;
+      hire_recommendation = choices[localFit.label];
+    } else if (overallScore >= 72) {
       hire_recommendation = 'Nên mời phỏng vấn';
     } else if (overallScore >= 50) {
       hire_recommendation = 'Cân nhắc';
@@ -486,7 +498,7 @@ export class ExpertSystemService {
     ) {
       onboarding_risk =
         'Chú ý: Level tự khai báo có thể không khớp với độ phức tạp dự án thực tế. Nên có vòng test kỹ thuật trước khi quyết định.';
-    } else if (overallScore >= 72) {
+    } else if (hire_recommendation === 'Nên mời phỏng vấn') {
       onboarding_risk =
         'Rủi ro thấp. Ứng viên có nền tảng phù hợp, cần thời gian làm quen với quy trình và codebase.';
     } else {
@@ -570,6 +582,8 @@ export class ExpertSystemService {
     matchedSkills: string[];
     missingSkills: string[];
     jobTitle?: string;
+    // null = v3 without a JD, undefined = legacy scoring.
+    localFit?: LocalFit | null;
   }): ExpertSystemResult {
     const {
       cvText,
@@ -587,16 +601,33 @@ export class ExpertSystemService {
       levelAssessment.level,
       missingSkills,
       projectQuality,
+      params.localFit,
     );
-    const review = this.generateReview({
-      overallScore,
-      level: levelAssessment.level,
-      detectedRoles,
-      matchedSkillCount: matchedSkills.length,
-      missingSkillCount: missingSkills.length,
-      projectQuality,
-      jobTitle,
-    });
+    const fit = params.localFit;
+    const review =
+      fit !== undefined
+        ? [
+            `Chất lượng CV đạt ${overallScore}/100. Cấp độ ước tính là ${levelAssessment.level}.`,
+            fit &&
+              `Mức độ phù hợp với công việc đạt ${fit.score}/100 (${fit.labelVi.toLowerCase()}).`,
+            fit &&
+              fit.skillCoverage !== null &&
+              `CV có ${matchedSkills.length}/${matchedSkills.length + missingSkills.length} kỹ năng nhận diện được trong mô tả công việc.`,
+            fit &&
+              missingSkills.length > 0 &&
+              `Chưa tìm thấy ${missingSkills.slice(0, 3).join(', ')} trong CV.`,
+          ]
+            .filter(Boolean)
+            .join(' ')
+        : this.generateReview({
+            overallScore,
+            level: levelAssessment.level,
+            detectedRoles,
+            matchedSkillCount: matchedSkills.length,
+            missingSkillCount: missingSkills.length,
+            projectQuality,
+            jobTitle,
+          });
 
     return { levelAssessment, projectQuality, employerInsight, review };
   }

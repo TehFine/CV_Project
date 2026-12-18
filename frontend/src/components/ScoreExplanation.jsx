@@ -22,7 +22,8 @@ export default function ScoreExplanation({ result }) {
   const meta = result.scoringMetadata ?? analysis.scoringMetadata
   if (!meta?.weights) return null
   const model = analysis.confidence?.huggingFace
-  const { role, hasJd, fit, categoryWeights, weights } = meta
+  const { role, hasJd, fit, localFit, categoryWeights, weights } = meta
+  const independent = (result.scoringVersion ?? analysis.scoringVersion) === 'v3'
   const rows = scoreCategories(result)
   const missing = [
     ['error', 'unavailable'].includes(meta.semanticStatus) && 'phân tích ngữ nghĩa',
@@ -41,8 +42,29 @@ export default function ScoreExplanation({ result }) {
   return (
     <section className="my-4 min-w-0 rounded-xl border border-border bg-white p-4 text-sm text-slate-800">
       <p className="font-semibold">
-        {roles[role] ?? role} · {hasJd ? 'Theo mô tả công việc' : 'Đánh giá tổng quát'}
+        {roles[role] ?? role} · {independent ? `Chất lượng CV ${overallScore(result)}/100` : hasJd ? 'Theo mô tả công việc' : 'Đánh giá tổng quát'}
       </p>
+      {localFit && (
+        <div className="my-3 border-y border-border py-3">
+          <p className="font-medium text-slate-700">Mức độ phù hợp với công việc</p>
+          <p className="mt-1 text-lg font-semibold leading-snug text-slate-950">
+            {localFit.score}/100 · {localFit.labelVi}
+          </p>
+          <p className="mt-1 leading-relaxed text-slate-700">
+            {localFit.method} đối chiếu CV với tin tuyển dụng. Điểm này độc lập với điểm chất lượng CV.
+          </p>
+          {localFit.skillCoverage !== null && (
+            <p className="mt-2 break-words">
+              Khớp {localFit.matchedSkills.length}/{localFit.matchedSkills.length + localFit.missingSkills.length} kỹ năng nhận diện được trong tin.
+              {localFit.missingSkills.length > 0 && ` Chưa thấy ${localFit.missingSkills.join(', ')} trong CV.`}
+            </p>
+          )}
+          <p className="mt-2 text-slate-700">
+            Độ tương đồng TF-IDF {number(localFit.tfidf)} · BM25 chuẩn hóa {number(localFit.bm25)}
+            {localFit.skillCoverage !== null && ` · Khớp kỹ năng ${number(localFit.skillCoverage * 100)}%`}
+          </p>
+        </div>
+      )}
       {hasJd && fit?.status === 'success' && (
         <div className="my-3 border-y border-border py-3">
           <p className="text-xs font-medium text-slate-600">Mức độ phù hợp với công việc</p>
@@ -78,7 +100,9 @@ export default function ScoreExplanation({ result }) {
         </p>
       )}
       <details className="mt-2">
-        <summary className="cursor-pointer font-medium text-primary">Cách tính điểm</summary>
+        <summary className="cursor-pointer font-medium text-primary">
+          {independent ? 'Cách tính điểm chất lượng CV' : 'Cách tính điểm'}
+        </summary>
         {categoryWeights && rows.length > 0 && (
           <table className="mt-3 w-full text-right text-xs tabular-nums">
             <caption className="pb-2 text-left font-semibold">Điểm theo nghề</caption>
@@ -121,7 +145,7 @@ export default function ScoreExplanation({ result }) {
             {number(meta.knnScore)}/100).
           </p>
         )}
-        {categoryWeights && !categoryWeights.keywords && (
+        {categoryWeights && !categoryWeights.keywords && !independent && (
           <p className="mt-2 text-xs text-slate-600">
             Chưa có đủ từ khóa công việc. Trọng số đã được chia lại cho các tiêu chí còn lại.
           </p>

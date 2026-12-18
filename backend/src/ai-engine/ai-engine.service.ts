@@ -15,6 +15,7 @@ import { TfIdfService } from './algorithms/tfidf.service';
 import { NaiveBayesService } from './algorithms/naive-bayes.service';
 import { KnnService } from './algorithms/knn.service';
 import { Bm25Service } from './algorithms/bm25.service';
+import { classifyLocalFit } from './algorithms/local-fit';
 import { ExpertSystemService } from './algorithms/expert-system.service';
 import { HuggingFaceService } from './algorithms/huggingface.service';
 import { analyzeCVLocal, skills } from '../cv-scoring/constants/knowledge-base';
@@ -137,11 +138,11 @@ export class AiEngineService {
     // ── Step 2: KNN — Role Detection & Recommendations ──────
     const started = Date.now();
     const version = scoringVersion();
-    const primaryRole = this.knn.detectPrimaryRole(
-      cvText,
-      jobTitle,
-      jobDescription,
-    );
+    const local = version === 'v3';
+    // A job must never change the quality grade of the same CV in v3.
+    const primaryRole = local
+      ? this.knn.detectPrimaryRole(cvText)
+      : this.knn.detectPrimaryRole(cvText, jobTitle, jobDescription);
     // Rerun with hint
     const knnWithHint = this.knn.findNearestRoles(cvText, 3, primaryRole);
 
@@ -169,21 +170,30 @@ export class AiEngineService {
       .filter(Boolean)
       .join(' ')
       .trim();
-    const hasJd = description.length > 0;
     const jdText = [jobTitle, description].filter(Boolean).join(' ');
-    const tfidf = (
-      version === 'v1'
+    const localFit =
+      local && description
+        ? classifyLocalFit(cvText, jdText, this.tfidf)
+        : undefined;
+    const hasJd = local ? !!localFit : description.length > 0;
+    const tfidf =
+      !local &&
+      (version === 'v1'
         ? jdText.length > 20
-        : hasJd && this.tfidf.tokenize(description).length > 0
-    )
-      ? this.tfidf.computeCvJdScore(cvText, jdText)
-      : null;
-    const tfidfSimilarity = tfidf?.similarity ?? null;
-    const bm25Result = this.bm25.computeKeywordCoverage(cvText, keywords);
-    const ats = keywordScore(
-      keywords.length ? bm25Result.coverageScore : null,
-      tfidf?.score ?? null,
+        : hasJd && this.tfidf.tokenize(description).length > 0)
+        ? this.tfidf.computeCvJdScore(cvText, jdText)
+        : null;
+    const tfidfSimilarity = localFit?.tfidf ?? tfidf?.similarity ?? null;
+    const bm25Result = this.bm25.computeKeywordCoverage(
+      cvText,
+      local ? [] : keywords,
     );
+    const ats = local
+      ? null
+      : keywordScore(
+          keywords.length ? bm25Result.coverageScore : null,
+          tfidf?.score ?? null,
+        );
     const bd = kbResult.breakdown;
     const matchedSkills = bd.skills.matchedKeywords;
     const skillAnalysis = this.tfidf.classifySkills(cvText, matchedSkills);
@@ -201,12 +211,12 @@ export class AiEngineService {
 
     const estimate = knnWithHint.trainingEstimate ?? null;
     const base =
-      version === 'v2'
+      version !== 'v1'
         ? roleBase(
             primaryRole,
             catScores,
             ats !== null,
-            hasJd ? null : estimate,
+            !local && hasJd ? null : estimate,
           )
         : {
             categoryWeights: null,
@@ -223,18 +233,20 @@ export class AiEngineService {
             ),
           };
 
-    // Fit is a separate task. A slow Qwen pass must not invalidate MiniLM/BERT.
-    const [hfAnalysis, fit] = await Promise.all([
-      this.huggingFace.analyze(
-        cvText,
-        description || undefined,
-        primaryRole,
-        skills.required(description, jobTags),
-      ),
-      hasJd && fitEnabled()
-        ? this.huggingFace.classifyFit(cvText, jdText)
-        : undefined,
-    ]);
+    // Only explicit legacy versions may contact the optional Python service.
+    const [hfAnalysis, fit] = local
+      ? [null, undefined]
+      : await Promise.all([
+          this.huggingFace.analyze(
+            cvText,
+            description || undefined,
+            primaryRole,
+            skills.required(description, jobTags),
+          ),
+          hasJd && fitEnabled()
+            ? this.huggingFace.classifyFit(cvText, jdText)
+            : undefined,
+        ]);
     const semanticScore = hfAnalysis?.semantic_score_100 ?? null;
     const skillMatchScore = hfAnalysis?.skill_match_score ?? null;
     const { finalScore: finalOverall, weights } = blendScore(
@@ -242,8 +254,12 @@ export class AiEngineService {
       semanticScore,
       skillMatchScore,
     );
-    const semanticStatus = hfAnalysis?.semantic_status ?? 'unavailable';
-    const nerStatus = hfAnalysis?.ner_status ?? 'unavailable';
+    const semanticStatus = local
+      ? 'skipped'
+      : (hfAnalysis?.semantic_status ?? 'unavailable');
+    const nerStatus = local
+      ? 'skipped'
+      : (hfAnalysis?.ner_status ?? 'unavailable');
     const metadata: ScoringMetadata = {
       role: primaryRole,
       hasJd,
@@ -254,6 +270,7 @@ export class AiEngineService {
       semanticStatus,
       nerStatus,
       fit,
+      localFit,
       processing: hfAnalysis?.processing,
       fallbackUsed: [semanticStatus, nerStatus, fit?.status].some(
         (status) => status === 'error' || status === 'unavailable',
@@ -265,9 +282,10 @@ export class AiEngineService {
       cvText,
       overallScore: finalOverall,
       detectedRoles: kbResult.detectedRoles,
-      matchedSkills,
-      missingSkills: bd.skills.missingKeywords,
-      jobTitle,
+      matchedSkills: localFit?.matchedSkills ?? matchedSkills,
+      missingSkills: localFit?.missingSkills ?? bd.skills.missingKeywords,
+      jobTitle: local && !localFit ? undefined : jobTitle,
+      localFit: local ? (localFit ?? null) : undefined,
     });
     const { grade, label: gradeLabel } = gradeFromScore(finalOverall);
     const categories = this.buildCategories({ catScores, kbResult, bm25Result })

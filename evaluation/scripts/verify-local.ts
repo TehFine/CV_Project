@@ -17,19 +17,10 @@ import {
 } from "../../backend/src/cv-scoring/constants/knowledge-base";
 import { CvDocumentParser } from "../../backend/src/cv-scoring/services/cv-document-parser.service";
 
+import { job } from "../fixtures/node-job";
+
 const fixture = (ext: string) =>
   readFileSync(join(__dirname, "../../backend/test/fixtures/resume." + ext));
-const job = {
-  jobTitle: "Node.js Backend Developer",
-  jobDescription:
-    "Phát triển các API hệ thống cho nền tảng tuyển dụng sử dụng NestJS...",
-  jobRequirements: [
-    "Kinh nghiệm với Node.js ít nhất 2 năm",
-    "Hiểu biết về MongoDB",
-    "Ưu tiên biết NestJS",
-  ],
-  jobTags: ["Node.js", "NestJS", "MongoDB"],
-};
 
 async function main() {
   process.env.SCORING_VERSION = "v2";

@@ -1,9 +1,11 @@
 import type { CategoryWeights } from './scoring-weights';
 
 export type ModelStatus = 'success' | 'skipped' | 'unavailable' | 'error';
-export type ScoringVersion = 'v1' | 'v2';
-export const scoringVersion = (): ScoringVersion =>
-  process.env.SCORING_VERSION === 'v1' ? 'v1' : 'v2';
+export type ScoringVersion = 'v1' | 'v2' | 'v3';
+export function scoringVersion(): ScoringVersion {
+  const version = process.env.SCORING_VERSION;
+  return version === 'v1' || version === 'v2' ? version : 'v3';
+}
 
 export const FIT_CHECKPOINT = 1850;
 export const fitEnabled = () =>
@@ -26,6 +28,18 @@ export type FitAssessment =
     }
   | { status: 'unavailable' | 'error' };
 
+export interface LocalFit {
+  method: string;
+  score: number;
+  label: keyof typeof FIT_LABELS;
+  labelVi: (typeof FIT_LABELS)[keyof typeof FIT_LABELS];
+  tfidf: number;
+  bm25: number;
+  skillCoverage: number | null;
+  matchedSkills: string[];
+  missingSkills: string[];
+}
+
 export interface ScoringMetadata {
   role: string;
   hasJd: boolean;
@@ -39,6 +53,7 @@ export interface ScoringMetadata {
   semanticStatus: ModelStatus;
   nerStatus: ModelStatus;
   fit?: FitAssessment;
+  localFit?: LocalFit;
   fallbackUsed: boolean;
   truncated: boolean;
   durationMs: number;

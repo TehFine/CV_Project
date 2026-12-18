@@ -1,6 +1,18 @@
 # Đánh giá bộ chấm CV
 
-## Kiểm chứng cho môn Hệ thống thông minh
+## Chấm độ phù hợp bằng thuật toán cục bộ v3
+
+[Xem số liệu so sánh với v2 và checkpoint 1.850](local-fit/README.md) hoặc [chạy lại bằng CPU](../training/local-fit/README.md). V3 giữ riêng điểm chất lượng CV và sử dụng nhãn A/B/C để đánh giá độ phù hợp với công việc.
+
+[Báo cáo quy trình 12 bước](../docs/co-che-cham-diem-cv.md) có ví dụ PDF và kết quả thử các cách kết hợp bộ phân loại. Sau khi cài các gói backend, kiểm tra ví dụ ở thư mục gốc bằng lệnh sau.
+
+```bash
+backend/node_modules/.bin/ts-node --project backend/tsconfig.json evaluation/scripts/verify-local-v3.ts
+```
+
+Kết quả dự kiến là 70 điểm chất lượng ở cả ba lần chấm, 36 điểm phù hợp và nhãn A khi có đủ JD của tin Node.js. Chương trình kiểm tra cả PDF trắng và yêu cầu không có lệnh gọi `fetch`.
+
+## Kiểm chứng v2 cho môn Hệ thống thông minh
 
 Đọc [cơ sở lý thuyết và bài báo gốc](../docs/he-thong-thong-minh.md). Hai phép thử dưới đây chỉ cần Node.js và các gói backend. Chạy tại thư mục gốc sau khi cài `npm --prefix backend ci`.
 

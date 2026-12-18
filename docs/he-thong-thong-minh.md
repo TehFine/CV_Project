@@ -4,6 +4,8 @@
 
 [Trang dự án](../README.md) · [Mã kiểm chứng](../evaluation/scripts/verify-local.ts) · [Bộ đánh giá 40 CV](../evaluation/README.md) · [Tải các bài báo PDF](#tai-lieu)
 
+> Bản mặc định hiện tại là [v3 với hai điểm độc lập](co-che-cham-diem-cv.md). Báo cáo v3 mô tả từng bước từ tải PDF đến nhận xét và nhãn phù hợp với JD. Các công thức và ví dụ dưới đây giữ nguyên v2 để làm đối chứng. [Xem cách học trọng số, chọn ngưỡng và so sánh ba thuật toán](../training/local-fit/README.md).
+
 ## 1. Bài toán và phạm vi
 
 Một CV có thể không ghi cấp bậc, dùng nhiều cách viết cho cùng một kỹ năng hoặc liệt kê các công việc trùng thời gian. Hệ thống cần rút ra dữ kiện có thể kiểm tra, đối chiếu chúng với yêu cầu nghề và giải thích kết quả bằng tiếng Việt. Người đọc có thể chấm chung hoặc thêm mô tả công việc (JD) để đánh giá theo một vị trí.
