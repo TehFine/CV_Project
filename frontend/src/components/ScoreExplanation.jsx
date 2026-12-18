@@ -16,6 +16,47 @@ const roles = {
 }
 const fmt = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 })
 const number = (n) => fmt.format(n)
+const priorities = {
+  required: 'Bắt buộc',
+  preferred: 'Ưu tiên',
+  mentioned: 'Được nhắc đến',
+}
+
+function RequirementEvidence({ rows }) {
+  if (!rows.length) {
+    return <p className="mt-2">Chưa nhận diện được yêu cầu kỹ năng cụ thể trong tin.</p>
+  }
+  const required = rows.filter((r) => r.priority === 'required')
+  const pending = required.filter((r) => !['met', 'direct'].includes(r.status))
+  const direct = rows.filter((r) => r.source).length
+  return (
+    <div className="mt-2 break-words leading-relaxed">
+      <p>CV nhắc trực tiếp đến kỹ năng trong {direct}/{rows.length} yêu cầu.</p>
+      {required.length > 0 && (
+        <p>{pending.length
+          ? `Cần xác minh thêm ${pending.length}/${required.length} yêu cầu bắt buộc.`
+          : 'CV có thông tin đối chiếu cho tất cả yêu cầu bắt buộc đã nhận diện.'}</p>
+      )}
+      <details className="mt-2">
+        <summary className="cursor-pointer font-medium text-primary">Đối chiếu từng yêu cầu</summary>
+        <ul className="mt-1 divide-y divide-slate-200">
+          {rows.map((r) => (
+            <li key={r.alternatives.join('|')} className="py-2">
+              <span className="font-medium text-slate-900">{priorities[r.priority]}</span>
+              <p>{r.explanation}</p>
+            </li>
+          ))}
+        </ul>
+        {rows.some((r) => r.minimumMonths && r.source === 'work' && r.months) && (
+          <p className="text-slate-700">
+            Thời gian làm việc có thể dài hơn thời gian thực sự dùng kỹ năng.
+            Các khoảng trùng nhau chỉ tính một lần.
+          </p>
+        )}
+      </details>
+    </div>
+  )
+}
 
 export default function ScoreExplanation({ result }) {
   const analysis = result.analysis ?? result
@@ -23,7 +64,7 @@ export default function ScoreExplanation({ result }) {
   if (!meta?.weights) return null
   const model = analysis.confidence?.huggingFace
   const { role, hasJd, fit, localFit, categoryWeights, weights } = meta
-  const independent = (result.scoringVersion ?? analysis.scoringVersion) === 'v3'
+  const independent = ['v3', 'v4'].includes(result.scoringVersion ?? analysis.scoringVersion)
   const rows = scoreCategories(result)
   const missing = [
     ['error', 'unavailable'].includes(meta.semanticStatus) && 'phân tích ngữ nghĩa',
@@ -53,7 +94,9 @@ export default function ScoreExplanation({ result }) {
           <p className="mt-1 leading-relaxed text-slate-700">
             {localFit.method} đối chiếu CV với tin tuyển dụng. Điểm này độc lập với điểm chất lượng CV.
           </p>
-          {localFit.skillCoverage !== null && (
+          {localFit.requirements ? (
+            <RequirementEvidence rows={localFit.requirements} />
+          ) : localFit.skillCoverage !== null && (
             <p className="mt-2 break-words">
               Khớp {localFit.matchedSkills.length}/{localFit.matchedSkills.length + localFit.missingSkills.length} kỹ năng nhận diện được trong tin.
               {localFit.missingSkills.length > 0 && ` Chưa thấy ${localFit.missingSkills.join(', ')} trong CV.`}
@@ -61,8 +104,32 @@ export default function ScoreExplanation({ result }) {
           )}
           <p className="mt-2 text-slate-700">
             Độ tương đồng TF-IDF {number(localFit.tfidf)} · BM25 chuẩn hóa {number(localFit.bm25)}
-            {localFit.skillCoverage !== null && ` · Khớp kỹ năng ${number(localFit.skillCoverage * 100)}%`}
+            {localFit.skillCoverage !== null && !localFit.requirements && ` · Khớp kỹ năng ${number(localFit.skillCoverage * 100)}%`}
           </p>
+          {localFit.classWeights && (
+            <details className="mt-2">
+              <summary className="cursor-pointer font-medium text-primary">Cách tính điểm phù hợp</summary>
+              <p className="my-2 leading-relaxed">
+                Nhãn có trọng số lớn nhất được chọn. Điểm phù hợp là trung bình có trọng số của ba
+                mức dưới đây, làm tròn đến số nguyên.
+              </p>
+              <dl className="divide-y divide-slate-200 tabular-nums">
+                {[
+                  ['A', 'Không phù hợp', 0],
+                  ['B', 'Có tiềm năng phù hợp', 50],
+                  ['C', 'Phù hợp', 100],
+                ].map(([key, label, value]) => (
+                  <div key={key} className="flex flex-wrap justify-between gap-x-2 py-2">
+                    <dt>{key} · {label}</dt>
+                    <dd>{number(100 * localFit.classWeights[key])}% × {value}</dd>
+                  </div>
+                ))}
+              </dl>
+              <p className="mt-2 leading-relaxed text-slate-700">
+                Các trọng số đã qua hiệu chỉnh và chỉ dùng để chấm điểm. Không thể suy ra xác suất được tuyển từ các tỷ lệ này.
+              </p>
+            </details>
+          )}
         </div>
       )}
       {hasJd && fit?.status === 'success' && (

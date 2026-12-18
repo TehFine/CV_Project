@@ -8,6 +8,37 @@ describe('stored score identity', () => {
     tags: ['PostgreSQL', 'Docker'],
   };
 
+  beforeEach(() => {
+    jest.replaceProperty(process, 'env', {
+      ...process.env,
+      SCORING_VERSION: 'v3',
+    });
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+    jest.restoreAllMocks();
+  });
+
+  it('keeps v4 evidence separate across job sections and months, independent of sidecar toggles', () => {
+    process.env.SCORING_VERSION = 'v4';
+    process.env.AI_FIT_ENABLED = 'true';
+    process.env.AI_SIDECAR_ENABLED = 'true';
+    jest.useFakeTimers().setSystemTime(new Date(2026, 0, 1));
+    const key = jobHash(job);
+    process.env.AI_SIDECAR_ENABLED = 'false';
+    jest.setSystemTime(new Date(2026, 0, 30));
+    expect(jobHash(job)).toEqual(key);
+    expect(jobHash({ ...job, description: 'Phát triển\nAPI' })).not.toEqual(
+      key,
+    );
+    expect(
+      jobHash({ ...job, requirements: [...job.requirements].reverse() }),
+    ).not.toEqual(key);
+    jest.setSystemTime(new Date(2026, 1, 1));
+    expect(jobHash(job)).not.toEqual(key);
+  });
+
   it('ignores Unicode composition, whitespace and order within keyword sets', () => {
     expect(
       jobHash(

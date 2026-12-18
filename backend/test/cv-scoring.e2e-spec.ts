@@ -211,6 +211,46 @@ describe('CV scoring with an isolated MongoDB', () => {
     expect(classifyFit).not.toHaveBeenCalled();
   });
 
+  it('saves PDF evidence in v4, keeps quality stable and never reuses a v3 analysis', async () => {
+    const upload = () => score(fixture('pdf'), 'local.pdf', 'evidence test');
+    process.env.SCORING_VERSION = 'v3';
+    const v3 = analysisOf(await upload().expect(201));
+    process.env.SCORING_VERSION = 'v4';
+    const v4 = analysisOf(await upload().expect(201));
+    expect(v4.id).not.toEqual(v3.id);
+    expect(v4.overall).toEqual(v3.overall);
+    expect(v4.scoringVersion).toEqual('v4');
+    expect(v4.scoringMetadata?.localFit?.requirements).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          skill: 'postgresql',
+          status: 'direct',
+          priority: 'required',
+          source: 'listed',
+        }),
+      ]),
+    );
+    process.env.AI_SIDECAR_ENABLED = 'false';
+    const cached = analysisOf(await upload().expect(201));
+    expect(cached.reused).toBe(true);
+    expect(cached.id).toEqual(v4.id);
+    expect(cached.scoringMetadata?.localFit).toEqual(
+      v4.scoringMetadata?.localFit,
+    );
+    const history = await request(app.getHttpServer())
+      .get('/cv-scoring/history')
+      .set('Authorization', candidate)
+      .expect(200);
+    const record = json<CvScore[]>(history).find(
+      (s) => s.scoringVersion === 'v4',
+    );
+    expect(record?.scoringMetadata?.localFit).toEqual(
+      v4.scoringMetadata?.localFit,
+    );
+    expect(analyze).not.toHaveBeenCalled();
+    expect(classifyFit).not.toHaveBeenCalled();
+  });
+
   it('avoids pre-checkpoint and incomplete matches when fit is enabled', async () => {
     const upload = () => score(fixture('docx'), 'fit.docx', 'Fit test');
     process.env.AI_FIT_ENABLED = 'false';

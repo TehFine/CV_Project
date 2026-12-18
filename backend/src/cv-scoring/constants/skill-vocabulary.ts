@@ -57,6 +57,15 @@ export function skillVocabulary(
 
   return {
     extract,
+    mentions: (text: string) => {
+      const normalized = normalize(text);
+      return [...normalized.matchAll(pattern)].map((match) => ({
+        name: canonical.get(match[0])!,
+        form: match[0],
+        index: match.index,
+        end: match.index + match[0].length,
+      }));
+    },
     forRoles,
     required,
     canonicalize: (term: string) => canonical.get(normalize(term)),

@@ -1,0 +1,221 @@
+{
+  "pdf": {
+    "mimeType": "application/pdf",
+    "overall": 70,
+    "grade": "B",
+    "localFit": {
+      "method": "Logistic Regression",
+      "score": 19,
+      "label": "A",
+      "labelVi": "Không phù hợp",
+      "tfidf": 0.2092442659965711,
+      "bm25": 0.19015714150289698,
+      "skillCoverage": 0.5,
+      "matchedSkills": [
+        "nodejs",
+        "nestjs"
+      ],
+      "missingSkills": [
+        "api",
+        "mongodb"
+      ],
+      "classWeights": {
+        "A": 0.6775293622595328,
+        "B": 0.2684599226412402,
+        "C": 0.05401071509922689
+      },
+      "requirements": [
+        {
+          "alternatives": [
+            "nodejs"
+          ],
+          "priority": "required",
+          "minimumMonths": 24,
+          "skill": "nodejs",
+          "related": null,
+          "months": null,
+          "source": "listed",
+          "status": "unknown",
+          "explanation": "CV có Node.js nhưng chưa đủ thông tin xác nhận 24 tháng."
+        },
+        {
+          "alternatives": [
+            "mongodb"
+          ],
+          "priority": "required",
+          "minimumMonths": null,
+          "skill": "mongodb",
+          "related": null,
+          "months": null,
+          "source": null,
+          "status": "missing",
+          "explanation": "Chưa tìm thấy MongoDB trong CV."
+        },
+        {
+          "alternatives": [
+            "nestjs"
+          ],
+          "priority": "preferred",
+          "minimumMonths": null,
+          "skill": "nestjs",
+          "related": null,
+          "months": null,
+          "source": "listed",
+          "status": "direct",
+          "explanation": "Tìm thấy NestJS trong CV."
+        },
+        {
+          "alternatives": [
+            "api"
+          ],
+          "priority": "mentioned",
+          "minimumMonths": null,
+          "skill": "api",
+          "related": null,
+          "months": null,
+          "source": null,
+          "status": "missing",
+          "explanation": "Chưa tìm thấy API trong CV."
+        }
+      ]
+    },
+    "review": "Chất lượng CV đạt 70/100. Cấp độ ước tính là Senior. Mức độ phù hợp với công việc đạt 19/100 (không phù hợp). CV có Node.js nhưng chưa đủ thông tin xác nhận 24 tháng. Chưa tìm thấy MongoDB trong CV."
+  },
+  "ruleCases": 12,
+  "unchangedQuality": 40,
+  "comparisons": [
+    {
+      "version": "v3",
+      "matchedAboveMissing": 4,
+      "matchedAboveUnrelated": 8
+    },
+    {
+      "version": "v4",
+      "matchedAboveMissing": 7,
+      "matchedAboveUnrelated": 8
+    }
+  ],
+  "profiles": [
+    {
+      "role": "backend",
+      "matched": {
+        "v3": 44,
+        "v4": 95
+      },
+      "missing": {
+        "v3": 38,
+        "v4": 86
+      },
+      "unrelated": {
+        "v3": 22,
+        "v4": 54
+      }
+    },
+    {
+      "role": "frontend",
+      "matched": {
+        "v3": 30,
+        "v4": 77
+      },
+      "missing": {
+        "v3": 37,
+        "v4": 65
+      },
+      "unrelated": {
+        "v3": 14,
+        "v4": 2
+      }
+    },
+    {
+      "role": "fullstack",
+      "matched": {
+        "v3": 32,
+        "v4": 92
+      },
+      "missing": {
+        "v3": 35,
+        "v4": 73
+      },
+      "unrelated": {
+        "v3": 10,
+        "v4": 28
+      }
+    },
+    {
+      "role": "mobile",
+      "matched": {
+        "v3": 37,
+        "v4": 95
+      },
+      "missing": {
+        "v3": 37,
+        "v4": 93
+      },
+      "unrelated": {
+        "v3": 15,
+        "v4": 52
+      }
+    },
+    {
+      "role": "data",
+      "matched": {
+        "v3": 28,
+        "v4": 80
+      },
+      "missing": {
+        "v3": 26,
+        "v4": 62
+      },
+      "unrelated": {
+        "v3": 10,
+        "v4": 33
+      }
+    },
+    {
+      "role": "devops",
+      "matched": {
+        "v3": 45,
+        "v4": 86
+      },
+      "missing": {
+        "v3": 41,
+        "v4": 83
+      },
+      "unrelated": {
+        "v3": 24,
+        "v4": 19
+      }
+    },
+    {
+      "role": "tester",
+      "matched": {
+        "v3": 41,
+        "v4": 99
+      },
+      "missing": {
+        "v3": 40,
+        "v4": 97
+      },
+      "unrelated": {
+        "v3": 18,
+        "v4": 48
+      }
+    },
+    {
+      "role": "security",
+      "matched": {
+        "v3": 50,
+        "v4": 64
+      },
+      "missing": {
+        "v3": 50,
+        "v4": 65
+      },
+      "unrelated": {
+        "v3": 15,
+        "v4": 1
+      }
+    }
+  ],
+  "fetchCalls": 0
+}

@@ -1,5 +1,6 @@
 import {
   fitEnabled,
+  isLocalScoring,
   scoringVersion,
   type ScoringMetadata,
   type ScoringVersion,
@@ -138,8 +139,8 @@ export class AiEngineService {
     // ── Step 2: KNN — Role Detection & Recommendations ──────
     const started = Date.now();
     const version = scoringVersion();
-    const local = version === 'v3';
-    // A job must never change the quality grade of the same CV in v3.
+    const local = isLocalScoring(version);
+    // A job must never change the quality grade in local scoring.
     const primaryRole = local
       ? this.knn.detectPrimaryRole(cvText)
       : this.knn.detectPrimaryRole(cvText, jobTitle, jobDescription);
@@ -173,7 +174,19 @@ export class AiEngineService {
     const jdText = [jobTitle, description].filter(Boolean).join(' ');
     const localFit =
       local && description
-        ? classifyLocalFit(cvText, jdText, this.tfidf)
+        ? classifyLocalFit(
+            cvText,
+            jdText,
+            this.tfidf,
+            version === 'v4'
+              ? {
+                  title: jobTitle,
+                  description: jobDescription,
+                  requirements: jobRequirements,
+                  tags: jobTags,
+                }
+              : undefined,
+          )
         : undefined;
     const hasJd = local ? !!localFit : description.length > 0;
     const tfidf =

@@ -16,12 +16,20 @@
  * ─────────────────────────────────────────────────────────────
  */
 import { Injectable } from '@nestjs/common';
+import { skillNames } from './fit-v4/explanation';
 import type { LocalFit } from '../scoring/scoring.types';
 import {
   POSITIVE_IMPACT_PHRASES,
   normalizeText,
   extractYearsOfExperience,
 } from '../../cv-scoring/constants/knowledge-base';
+
+function toVerify(fit?: LocalFit | null) {
+  return fit?.requirements?.filter(
+    (r) =>
+      r.priority === 'required' && r.status !== 'direct' && r.status !== 'met',
+  );
+}
 
 // ──────────────────────────────────────────────────────────────
 // Types
@@ -446,7 +454,17 @@ export class ExpertSystemService {
     // Interview focus
     const interview_focus: string[] = [];
 
-    if (missingSkills.length > 0) {
+    const pending = toVerify(localFit);
+    if (pending) {
+      for (const row of pending.slice(0, 2)) {
+        const name = skillNames(row);
+        interview_focus.push(
+          row.minimumMonths
+            ? `Xác minh thời gian sử dụng ${name} trong từng công việc. Tin yêu cầu ít nhất ${row.minimumMonths} tháng.`
+            : `Đề nghị ứng viên mô tả một lần áp dụng ${name} trong thực tế.`,
+        );
+      }
+    } else if (missingSkills.length > 0) {
       interview_focus.push(
         `Kiểm tra thực tế các kỹ năng: ${missingSkills.slice(0, 3).join(', ')} (chưa nhận diện được trong CV).`,
       );
@@ -487,7 +505,11 @@ export class ExpertSystemService {
 
     // Onboarding risk
     let onboarding_risk: string;
-    if (missingSkills.length >= 4) {
+    if (pending) {
+      onboarding_risk = pending.length
+        ? `Còn ${pending.length} yêu cầu bắt buộc cần xác minh trước khi đánh giá nhu cầu đào tạo.`
+        : 'Cần trao đổi với ứng viên để xác nhận mức độ thành thạo và nhu cầu đào tạo.';
+    } else if (missingSkills.length >= 4) {
       onboarding_risk = `Rủi ro cao: Ứng viên thiếu ${missingSkills.length} kỹ năng quan trọng (${missingSkills.slice(0, 3).join(', ')}...). Cần lộ trình đào tạo rõ ràng.`;
     } else if (['Intern', 'Fresher'].includes(level)) {
       onboarding_risk =
@@ -582,7 +604,7 @@ export class ExpertSystemService {
     matchedSkills: string[];
     missingSkills: string[];
     jobTitle?: string;
-    // null = v3 without a JD, undefined = legacy scoring.
+    // null = local scoring without a JD, undefined = legacy scoring.
     localFit?: LocalFit | null;
   }): ExpertSystemResult {
     const {
@@ -604,6 +626,7 @@ export class ExpertSystemService {
       params.localFit,
     );
     const fit = params.localFit;
+    const pending = toVerify(fit);
     const review =
       fit !== undefined
         ? [
@@ -611,9 +634,17 @@ export class ExpertSystemService {
             fit &&
               `Mức độ phù hợp với công việc đạt ${fit.score}/100 (${fit.labelVi.toLowerCase()}).`,
             fit &&
+              pending &&
+              pending
+                .slice(0, 2)
+                .map((r) => r.explanation)
+                .join(' '),
+            fit &&
+              !pending &&
               fit.skillCoverage !== null &&
               `CV có ${matchedSkills.length}/${matchedSkills.length + missingSkills.length} kỹ năng nhận diện được trong mô tả công việc.`,
             fit &&
+              !pending &&
               missingSkills.length > 0 &&
               `Chưa tìm thấy ${missingSkills.slice(0, 3).join(', ')} trong CV.`,
           ]

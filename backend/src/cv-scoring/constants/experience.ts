@@ -79,14 +79,14 @@ function monthIndex(value: string) {
   return month >= 0 && month < 12 ? year * 12 + month : null;
 }
 
-/** Count completed years across the union of employment periods. */
-export function extractYearsOfExperience(
-  text: string,
-  asOf = new Date(),
-): number {
+export type MonthRange = { start: number; end: number };
+
+/** Keep offsets so the skill matcher can attach the right role to each range. */
+export function datedPeriods(text: string, asOf: Date) {
   const now = asOf.getFullYear() * 12 + asOf.getMonth();
-  const ranges: { start: number; end: number }[] = [];
-  for (const [, from, to] of workHistory(text).matchAll(periods)) {
+  const ranges: (MonthRange & { index: number; after: number })[] = [];
+  for (const match of text.matchAll(periods)) {
+    const [, from, to] = match;
     const start = monthIndex(from);
     const end = /\d$/.test(to) ? monthIndex(to) : now;
     if (
@@ -97,14 +97,30 @@ export function extractYearsOfExperience(
       end > now + 12
     )
       continue;
-    ranges.push({ start, end: Math.min(end, now) });
+    ranges.push({
+      start,
+      end: Math.min(end, now),
+      index: match.index,
+      after: match.index + match[0].length,
+    });
   }
-  ranges.sort((a, b) => a.start - b.start);
+  return ranges;
+}
+
+export function coveredMonths(ranges: MonthRange[]): number {
   let months = 0;
   let countedThrough = 0;
-  for (const { start, end } of ranges) {
+  for (const { start, end } of [...ranges].sort((a, b) => a.start - b.start)) {
     months += Math.max(0, end - Math.max(start, countedThrough));
     countedThrough = Math.max(countedThrough, end);
   }
-  return Math.floor(months / 12);
+  return months;
+}
+
+/** Count completed years across the union of employment periods. */
+export function extractYearsOfExperience(
+  text: string,
+  asOf = new Date(),
+): number {
+  return Math.floor(coveredMonths(datedPeriods(workHistory(text), asOf)) / 12);
 }

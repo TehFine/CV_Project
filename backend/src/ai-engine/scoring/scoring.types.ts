@@ -1,11 +1,16 @@
+import type { RequirementMatch } from '../algorithms/fit-v4/evidence';
 import type { CategoryWeights } from './scoring-weights';
 
 export type ModelStatus = 'success' | 'skipped' | 'unavailable' | 'error';
-export type ScoringVersion = 'v1' | 'v2' | 'v3';
+export type ScoringVersion = 'v1' | 'v2' | 'v3' | 'v4';
 export function scoringVersion(): ScoringVersion {
   const version = process.env.SCORING_VERSION;
-  return version === 'v1' || version === 'v2' ? version : 'v3';
+  return version === 'v1' || version === 'v2' || version === 'v4'
+    ? version
+    : 'v3';
 }
+export const isLocalScoring = (version: ScoringVersion) =>
+  version === 'v3' || version === 'v4';
 
 export const FIT_CHECKPOINT = 1850;
 export const fitEnabled = () =>
@@ -38,6 +43,9 @@ export interface LocalFit {
   skillCoverage: number | null;
   matchedSkills: string[];
   missingSkills: string[];
+  requirements?: (RequirementMatch & { explanation: string })[];
+  // Threshold-adjusted class weights for the score, not hiring probabilities.
+  classWeights?: Record<keyof typeof FIT_LABELS, number>;
 }
 
 export interface ScoringMetadata {

@@ -4,6 +4,6 @@
   "sourceRoot": "src",
   "compilerOptions": {
     "deleteOutDir": true,
-    "assets": ["ai-engine/algorithms/fit-v3.json"]
+    "assets": ["ai-engine/algorithms/fit-v3.json", "ai-engine/algorithms/fit-v4.json"]
   }
 }

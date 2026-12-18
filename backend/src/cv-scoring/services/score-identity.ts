@@ -3,6 +3,7 @@ import type { Job } from '../../jobs/schemas/job.schema';
 import {
   FIT_CHECKPOINT,
   fitEnabled,
+  isLocalScoring,
   scoringVersion,
 } from '../../ai-engine/scoring/scoring.types';
 
@@ -10,24 +11,40 @@ const digest = (data: string | Buffer) =>
   createHash('sha256').update(data).digest('hex');
 const normalize = (text = '') =>
   text.normalize('NFC').trim().replace(/\s+/g, ' ');
-const list = (values: string[] = []) =>
-  [...new Set(values.map(normalize).filter(Boolean))].sort();
 
 export function jobHash(
   job?: Pick<Job, 'title' | 'description' | 'requirements' | 'tags'>,
   targetPosition?: string,
 ) {
+  const version = scoringVersion();
+  const now = new Date();
+  // In v4 a line break can start a requirements section. A job ending
+  // in "present" also gets a different duration at the next calendar month.
+  const criteria = (s = '') =>
+    version === 'v4'
+      ? s
+          .split(/\r\n?|\n/)
+          .map(normalize)
+          .filter(Boolean)
+          .join('\n')
+      : normalize(s);
+  // v4 gives the opening of the JD extra weight, so order is significant.
+  const list = (values: string[] = []) =>
+    version === 'v4'
+      ? values.map(criteria).filter(Boolean)
+      : [...new Set(values.map(normalize).filter(Boolean))].sort();
   return digest(
     JSON.stringify([
-      normalize(job?.title),
-      normalize(job?.description),
+      criteria(job?.title),
+      criteria(job?.description),
       list(job?.requirements),
       list(job?.tags),
       normalize(targetPosition) === normalize(job?.title)
         ? ''
         : normalize(targetPosition),
+      ...(version === 'v4' ? [now.getFullYear(), now.getMonth()] : []),
       // A pre-checkpoint analysis must not satisfy a new CV–JD request.
-      ...(job && scoringVersion() !== 'v3' && fitEnabled()
+      ...(job && !isLocalScoring(version) && fitEnabled()
         ? [FIT_CHECKPOINT]
         : []),
     ]),

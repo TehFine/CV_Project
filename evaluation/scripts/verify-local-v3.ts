@@ -2,13 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { AiEngineService } from "../../backend/src/ai-engine/ai-engine.service";
-import { Bm25Service } from "../../backend/src/ai-engine/algorithms/bm25.service";
-import { ExpertSystemService } from "../../backend/src/ai-engine/algorithms/expert-system.service";
-import { HuggingFaceService } from "../../backend/src/ai-engine/algorithms/huggingface.service";
-import { KnnService } from "../../backend/src/ai-engine/algorithms/knn.service";
-import { NaiveBayesService } from "../../backend/src/ai-engine/algorithms/naive-bayes.service";
-import { TfIdfService } from "../../backend/src/ai-engine/algorithms/tfidf.service";
+import { offlineEngine } from "./offline-engine";
 import { CvDocumentParser } from "../../backend/src/cv-scoring/services/cv-document-parser.service";
 import { job } from "../fixtures/node-job";
 
@@ -18,14 +12,7 @@ async function main() {
   const parser = new CvDocumentParser();
   const pdf = (name: string) =>
     readFileSync(join(__dirname, "../../backend/test/fixtures", name));
-  const engine = new AiEngineService(
-    new TfIdfService(),
-    new NaiveBayesService(),
-    new KnnService(),
-    new Bm25Service(),
-    new ExpertSystemService(),
-    new HuggingFaceService(),
-  );
+  const engine = offlineEngine();
   let calls = 0;
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async () => {
