@@ -1,16 +1,16 @@
 # Từ CV dạng PDF đến kết luận phù hợp với mô tả công việc
 
-**NexCV · Môn Hệ thống thông minh · Phiên bản chạy mặc định v3**
+**NexCV · Môn Hệ thống thông minh · V3 mặc định · V4 thử nghiệm cục bộ**
 
-[Trang dự án](../README.md) · [Cơ sở lý thuyết và bài báo gốc của v2](he-thong-thong-minh.md) · [Huấn luyện v3](../training/local-fit/README.md) · [Kết quả kiểm thử](../evaluation/local-fit/README.md)
+[Trang dự án](../README.md) · [Cơ sở lý thuyết và bài báo gốc của v2](he-thong-thong-minh.md) · [Huấn luyện v3 và v4](../training/local-fit/README.md) · [Kết quả kiểm thử](../evaluation/local-fit/README.md)
 
-[Sơ đồ 12 bước](#luong) · [Đọc PDF](#pdf) · [Chấm chất lượng](#chat-luong) · [Đối sánh JD](#doi-sanh) · [Nhận xét](#nhan-xet) · [Chạy ví dụ](#vi-du) · [ML và LLM](#mo-hinh) · [Độ chính xác](#do-chinh-xac) · [Thử nghiệm cải thiện](#thu-nghiem) · [Lộ trình và tiến độ](#lo-trinh)
+[Sơ đồ 12 bước](#luong) · [Đọc PDF](#pdf) · [Chấm chất lượng](#chat-luong) · [Đối sánh JD](#doi-sanh) · [Nhận xét](#nhan-xet) · [Chạy ví dụ](#vi-du) · [ML và LLM](#mo-hinh) · [Độ chính xác](#do-chinh-xac) · [Thử nghiệm cải thiện](#thu-nghiem) · [Lộ trình và tiến độ](#lo-trinh) · [Kết quả v4](#ket-qua-v4) · [Kiểm chứng độc lập](#kiem-chung-doc-lap)
 
-> **Tiến độ ngày 18/12/2026.** Đã hoàn thành v3. Đang bắt đầu giai đoạn 1 của v4 với mục tiêu 65–70% accuracy. Kết quả v3 hiện là 62,73% trên validation và 50,74% khi học lại với JD được giữ riêng.
+> **Tiến độ ngày 18/12/2026.** Đã tích hợp v4 ở giai đoạn 1 và đang kiểm chứng khả năng khái quát ở **giai đoạn 2**. Trên 1.693 cặp validation, v4 đúng 1.067 cặp (63,02%), v3 đúng 1.062 cặp (62,73%). V4 nhận ra nhiều trường hợp B và C hơn, đồng thời xếp nhầm nhiều trường hợp A hơn. Mục tiêu 65% còn thiếu 34 cặp đúng. Giữ v3 làm mặc định. Để xem bằng chứng theo từng yêu cầu, chạy `SCORING_VERSION=v4 AI_SIDECAR_ENABLED=false ./start-all.sh`.
 
 Khi một ứng viên tải CV lên để đối chiếu với mô tả công việc (JD), hệ thống trả lời ba câu hỏi riêng. Tài liệu có đủ dấu hiệu của một CV không? Nội dung CV đạt bao nhiêu điểm theo tiêu chí của nghề? Bằng chứng trong CV phù hợp đến đâu với yêu cầu của tin đang chọn?
 
-**Hệ thống thể hiện khả năng suy luận ở đâu?** Các luật suy ra cấp độ từ chức danh, số năm và nội dung dự án. k-NN dùng các hồ sơ đã gán điểm để ước lượng chất lượng khi có mẫu đủ gần. XGBoost học từ các cặp CV–JD có nhãn để phân loại một cặp mới. Cuối cùng, hệ chuyên gia chọn nhận xét tiếng Việt theo các dữ kiện đã tìm thấy. Toàn bộ quy trình v3 chạy trên CPU, không cần LLM hay khóa API của dịch vụ AI.
+**Hệ thống thể hiện khả năng suy luận ở đâu?** Các luật suy ra cấp độ từ chức danh, số năm và nội dung dự án. k-NN dùng các hồ sơ đã gán điểm để ước lượng chất lượng khi có mẫu đủ gần. XGBoost học từ các cặp CV–JD có nhãn để phân loại một cặp mới. Cuối cùng, hệ chuyên gia chọn nhận xét tiếng Việt theo các dữ kiện đã tìm thấy. V4 bổ sung bằng chứng cho từng yêu cầu và phân loại bằng Logistic Regression. Cả hai phiên bản chạy trên CPU, không cần LLM hay khóa API của dịch vụ AI.
 
 | Kết quả | Đầu vào | Cách đọc trong phản hồi |
 | --- | --- | --- |
@@ -25,7 +25,7 @@ Khi một ứng viên tải CV lên để đối chiếu với mô tả công vi
 
 ## 1. Sơ đồ xử lý một yêu cầu
 
-Luồng dưới đây dùng trang ứng viên với `VITE_USE_MOCK` tắt, `SCORING_VERSION=v3` và `AI_SIDECAR_ENABLED=false`. Mũi tên tách nhánh biểu diễn quan hệ phụ thuộc dữ liệu. [AiEngineService.analyzeCV](../backend/src/ai-engine/ai-engine.service.ts) thực thi các phép tính trong cùng tiến trình NestJS.
+Các mục 1–6 trình bày v3. [Mục 11](#ket-qua-v4) chỉ rõ từng thay đổi ở v4. Luồng dưới đây dùng trang ứng viên với `VITE_USE_MOCK` tắt, `SCORING_VERSION=v3` và `AI_SIDECAR_ENABLED=false`. Mũi tên tách nhánh biểu diễn quan hệ phụ thuộc dữ liệu. [AiEngineService.analyzeCV](../backend/src/ai-engine/ai-engine.service.ts) thực thi các phép tính trong cùng tiến trình NestJS.
 
 ```mermaid
 flowchart TD
@@ -303,7 +303,7 @@ Chương trình kiểm tra PDF trắng bị từ chối, chấm cùng tệp ở 
 
 ![Giao diện chấm CV chung và chấm theo tin Node.js](../evaluation/local-fit/demo.png)
 
-Ví dụ cho thấy ba đại lượng khác nhau ngay trên cùng một hồ sơ. Điểm 70 đo chất lượng, tỷ lệ 50% chỉ đo số kỹ năng nhận diện được và điểm 36 tổng hợp kết quả phân loại. Bản v3 chưa có bước kiểm chứng riêng rằng người viết CV đã sử dụng Node.js đủ hai năm. Ngưỡng số năm trong JD không tự trở thành điều kiện loại bắt buộc.
+Ví dụ cho thấy ba đại lượng khác nhau ngay trên cùng một hồ sơ. Điểm 70 đo chất lượng, tỷ lệ 50% chỉ đo số kỹ năng nhận diện được và điểm 36 tổng hợp kết quả phân loại. Bản v3 chưa có bước kiểm chứng riêng rằng người viết CV đã sử dụng Node.js đủ hai năm. Ngưỡng số năm trong JD không tự trở thành điều kiện loại bắt buộc. Xem [cùng tệp khi bật v4](#vi-du-v4) để đối chiếu phần giải thích.
 
 
 <a id="mo-hinh"></a>
@@ -314,12 +314,12 @@ Ví dụ cho thấy ba đại lượng khác nhau ngay trên cùng một hồ s�
 
 | Thành phần | Cách hoạt động và công nghệ | Vai trò trong dự án |
 | --- | --- | --- |
-| Luật, từ điển, Naive Bayes với bảng log đặt sẵn, k-NN | TypeScript, tra cứu, tính toán và đối chiếu mẫu | Chạy khi chấm v3. Một số trọng số do người phát triển đặt, một số điểm lấy từ mẫu gán sẵn. |
+| Luật, từ điển, Naive Bayes với bảng log đặt sẵn, k-NN | TypeScript, tra cứu, tính toán và đối chiếu mẫu | Chạy khi chấm v3 và v4. Một số trọng số do người phát triển đặt, một số điểm lấy từ mẫu gán sẵn. |
 | TF-IDF, cosine, BM25 | Thống kê từ và truy hồi thông tin | Sinh đặc trưng khi có JD. Không cần mạng nơ-ron. |
-| [Logistic Regression đa lớp, Jurafsky và Martin (PDF)](https://web.stanford.edu/~jurafsky/slp3/4.pdf) | Học hệ số tuyến tính cho từng lớp rồi dùng softmax. Không cần tầng ẩn. Python, scikit-learn. | Đối chứng khi huấn luyện ngoại tuyến. |
+| [Logistic Regression đa lớp, Jurafsky và Martin (PDF)](https://web.stanford.edu/~jurafsky/slp3/4.pdf) | Học hệ số tuyến tính cho từng lớp rồi dùng softmax. Không cần tầng ẩn. Python, scikit-learn. | Đối chứng ở v3. Bộ phân loại đã chọn của v4, tính trực tiếp bằng TypeScript khi có JD. |
 | [Random Forest, Breiman (PDF)](https://www.stat.berkeley.edu/~breiman/randomforest2001.pdf) | Nhiều cây học từ các mẫu lấy có hoàn lại và tập đặc trưng ngẫu nhiên. Gộp dự đoán của cây. Python, scikit-learn. | Đối chứng khi huấn luyện ngoại tuyến. |
 | XGBoost | Học tuần tự ngưỡng chia, nhánh khi thiếu dữ liệu và giá trị lá. Python, `xgboost-cpu` để học. TypeScript đọc các cây trong JSON để dự đoán. | Bộ phân loại đang tích hợp ở v3, không dùng mạng nơ-ron. |
-| MiniLM, BERT và Qwen | Mạng nơ-ron Transformer, Python, PyTorch, dịch vụ FastAPI tùy chọn | Dành cho luồng cũ khi bật cấu hình tương ứng. V3 bỏ qua cả ba. |
+| MiniLM, BERT và Qwen | Mạng nơ-ron Transformer, Python, PyTorch, dịch vụ FastAPI tùy chọn | Dành cho luồng cũ khi bật cấu hình tương ứng. V3 và v4 bỏ qua cả ba. |
 
 ### 7.1. Ba mô hình ngôn ngữ có sẵn trong dự án
 
@@ -333,9 +333,11 @@ Tên cụ thể và phiên bản lưu ở [model_sources.py](../ai-sidecar/model
 
 Ở v2, khi đủ cả hai tín hiệu, [blendScore](../backend/src/ai-engine/scoring/scoring-calculator.ts) kết hợp 70% điểm cơ sở, 15% ngữ nghĩa và 15% kỹ năng. Nếu chỉ có ngữ nghĩa, tỷ lệ là 80/20. Nếu chỉ có khớp kỹ năng, tỷ lệ là 85/15. Nếu thiếu cả hai, điểm cơ sở chiếm 100%. Việc đặt `AI_FIT_ENABLED=false` chỉ tắt Qwen trong luồng này. Một LLM có thể chạy trên máy cục bộ mà không cần khóa API thương mại.
 
-Ở v3, [nhánh điều phối](../backend/src/ai-engine/ai-engine.service.ts) bỏ qua các cuộc gọi Python ngay cả khi các cờ mô hình được bật. Có thể kiểm tra `scoringVersion="v3"`, `semanticStatus="skipped"`, `nerStatus="skipped"`, `confidence.huggingFace=null` và sự vắng mặt của `scoringMetadata.fit`. Khi có JD hợp lệ, `scoringMetadata.localFit.method` ghi `XGBoost`. JWT đăng nhập chỉ phục vụ phân quyền trong ứng dụng.
+Ở v3 và v4, [nhánh điều phối](../backend/src/ai-engine/ai-engine.service.ts) bỏ qua các cuộc gọi Python ngay cả khi các cờ mô hình được bật. Có thể kiểm tra `scoringVersion` bằng `v3` hoặc `v4`, `semanticStatus="skipped"`, `nerStatus="skipped"`, `confidence.huggingFace=null` và sự vắng mặt của `scoringMetadata.fit`. Khi có JD hợp lệ, `scoringMetadata.localFit.method` ghi `XGBoost` ở v3 và `Logistic Regression` ở v4. JWT đăng nhập chỉ phục vụ phân quyền trong ứng dụng.
 
 ### 7.2. Khi nào thuật toán học, khi nào thuật toán dự đoán?
+
+Bảng này dùng v3 làm ví dụ. V4 có cùng ranh giới giữa học ngoại tuyến và suy luận trong ứng dụng. Xem [quá trình chọn tham số v4](#huan-luyen-v4).
 
 | Giai đoạn | Thao tác |
 | --- | --- |
@@ -359,7 +361,7 @@ SCORING_VERSION=v3 AI_SIDECAR_ENABLED=false VITE_USE_MOCK=false ./start-all.sh
 
 <a id="do-chinh-xac"></a>
 
-## 8. Độ chính xác hiện có và giới hạn của phép đo
+## 8. Độ chính xác của v3 và giới hạn của phép đo
 
 Bộ dữ liệu có nhãn phù hợp A/B/C, chưa có nhãn chuẩn cho điểm chất lượng hoặc chất lượng câu nhận xét. [Bảng kết quả gốc](../evaluation/local-fit/results.json) đo phân loại từ văn bản. Nhiễu do quét ảnh, trích xuất PDF hoặc giao diện không được mô phỏng đầy đủ trong 1.693 cặp này.
 
@@ -470,11 +472,11 @@ Bản XGBoost đang chạy trong ứng dụng vẫn là bản học trên 6.294 
 
 [Xem ma trận nhầm lẫn từng lần bỏ đặc trưng](../evaluation/local-fit/ablation.json). Bỏ vector JD riêng giúp nhận thêm 38 cặp C trên tin mới, đồng thời giảm tổng số cặp đúng 30. Đối chứng chỉ đọc JD có thể đạt 54,64% trên phép chia ban đầu dù không đối chiếu nội dung ứng viên. Vì vậy cần đo cả mức phân biệt ứng viên trong cùng một tin và khả năng xử lý tin mới.
 
-### 9.6. Khuyến nghị cho dự án
+### 9.6. Khuyến nghị từ kết quả trước khi triển khai v4
 
-**Giữ nguyên XGBoost v3 trong ứng dụng.** Trong các cấu hình đã đo trên validation ban đầu, Logistic Regression gốc có accuracy và macro-F1 cao nhất. So với v3, nó sửa 123 dự đoán sai nhưng phát sinh 111 lỗi mới. Mức tăng 0,71 điểm phần trăm có khoảng phân vị 95% theo CV từ −1,58 đến +2,83 điểm phần trăm. Chưa có bằng chứng ổn định để thay mô hình đang triển khai hoặc tăng chi phí vận hành bằng cách chạy cả ba bộ phân loại cho từng lần tải CV.
+**Giữ nguyên XGBoost v3 trong ứng dụng.** Trong các cấu hình ở mục 9.3, Logistic Regression gốc có accuracy và macro-F1 cao nhất. So với v3, nó sửa 123 dự đoán sai nhưng phát sinh 111 lỗi mới. Mức tăng 0,71 điểm phần trăm có khoảng phân vị 95% theo CV từ −1,58 đến +2,83 điểm phần trăm. Chưa có bằng chứng ổn định để thay mô hình đang triển khai hoặc tăng chi phí vận hành bằng cách chạy cả ba bộ phân loại cho từng lần tải CV.
 
-Ba việc dưới đây là **đề xuất cho lần cải tiến tiếp theo**. Kết quả ở trên chưa chứng minh mức tăng của các đề xuất này.
+Ba đề xuất sau dẫn đến lộ trình ở mục 10. [Kết quả thực hiện](#ket-qua-v4) được ghi riêng để tránh nhầm kết quả đối chứng với kết quả của v4.
 
 1. **Ưu tiên bộ kiểm thử có tin mới.** Thu thập và gán nhãn độc lập cho cặp CV–JD chưa dùng khi học hoặc chọn cấu hình. Với mỗi JD, lấy nhiều CV thuộc cả ba nhóm. Ghi riêng ngôn ngữ CV và JD để đo tình huống CV tiếng Anh, JD tiếng Việt. Giữ lại văn bản chuẩn cùng PDF gốc để phân biệt lỗi đọc tệp với lỗi phân loại.
 2. **Đối chiếu từng yêu cầu có bằng chứng.** Với tin Node.js trong ví dụ, tách riêng “ít nhất 2 năm Node.js”, “hiểu MongoDB” và “ưu tiên NestJS”. Dùng regex, từ điển bí danh, ngữ cảnh từng công việc và hợp khoảng thời gian. Chỉ tính số tháng liên quan khi có bằng chứng gắn kỹ năng với công việc đó. Ghi “chưa đủ thông tin” khi không xác định được thời gian. Không suy ra số năm dùng Node.js từ tổng số năm làm phần mềm. Cách phân rã này có thể tham khảo [nghiên cứu ứng dụng MIRRA của UC Berkeley](https://www.ischool.berkeley.edu/projects/2025/mirra-matching-intelligence-resume-role-alignment). Phương án cho NexCV tận dụng các luật cục bộ, không cần đưa LLM vào luồng chấm.
@@ -499,20 +501,20 @@ Kết quả đối chiếu cố định nằm trong [evaluation/local-fit](../ev
 
 ## 10. Lộ trình cải tiến bộ chấm CV–JD
 
-**Mốc trước khi triển khai v4.** Dự án đã hoàn thành bản v3 và đang bắt đầu giai đoạn 1. V3 tách chất lượng CV và độ phù hợp, chạy trên CPU bằng XGBoost cùng hệ luật. Chưa đạt mốc 65% trên 1.693 cặp validation. Các tỷ lệ trong cột mục tiêu là giả thuyết nghiên cứu. Chỉ ghi đạt khi có phép đo tương ứng.
+[Bản lộ trình trước khi viết mã tại commit eee1992](https://github.com/TehFine/CV_Project/blob/eee1992b64246b179484d5f48a4304c0fcffb6b9/docs/co-che-cham-diem-cv.md#lo-trinh) ghi lại v3 và cách đánh giá dự kiến. Bảng dưới cập nhật tiến độ sau khi [triển khai và kiểm thử v4 tại commit 2233bbb](https://github.com/TehFine/CV_Project/commit/2233bbb8dde555b04eec0cbdef4114abd22f5ff6). Các khoảng phần trăm là mục tiêu nghiên cứu. Việc hoàn thành một chức năng không tự chứng minh độ chính xác đã tăng.
 
-| Giai đoạn | Mục tiêu accuracy | Công việc và cách kiểm chứng | Trạng thái trước triển khai |
+| Giai đoạn | Mục tiêu accuracy | Việc đã thực hiện | Kết luận hiện tại |
 | --- | --- | --- | --- |
-| Mốc đối chứng v3 | Xác lập kết quả ban đầu | XGBoost đạt 62,73%, macro-F1 0,5976. Logistic Regression đạt 63,44%. XGBoost học lại khi giữ riêng JD đạt 50,74%. | Hoàn thành |
-| 1. Bổ sung bằng chứng theo yêu cầu | 65–70% trên validation hiện có | Xây dựng v4 kết hợp hệ chuyên gia với học máy. Đối chiếu từng kỹ năng, yêu cầu bắt buộc, ưu tiên và kinh nghiệm có thời gian cụ thể. Giữ nguyên điểm chất lượng CV. | Đang bắt đầu |
-| 2. Tối ưu khả năng khái quát | 70–75% trên validation, kiểm tra thêm tin mới | So sánh mô hình với cùng cách chia nhóm, điều chuẩn để giảm học quá khớp, tìm siêu tham số trên train. Đo riêng các nhóm B và C, kiểm tra hiệu quả khi bỏ từng nhóm đặc trưng. | Chưa xác nhận |
-| 3. Kiểm chứng độc lập | Kiểm tra khả năng vượt 75% trên tập mới | Tách riêng cả CV và JD, dùng nhãn do người đánh giá độc lập xác lập. Bao gồm PDF gốc, CV tiếng Việt và tiếng Anh, JD tiếng Việt. Khóa bộ kiểm thử trước khi chọn phiên bản cuối. | Cần tập kiểm thử độc lập |
+| Mốc đối chứng v3 | Xác lập kết quả ban đầu | Đóng gói XGBoost, tách điểm chất lượng khỏi mức độ phù hợp. | 62,73% trên validation, 50,74% khi giữ riêng JD. Vẫn là cấu hình mặc định. |
+| 1. Bằng chứng theo yêu cầu | 65–70% trên validation | Đã tích hợp v4 vào NestJS, lưu lịch sử và hiển thị giải thích trên React. Đã thử với PDF và đối chiếu Python với TypeScript. | **Đã triển khai, chưa đạt 65%.** V4 đạt 63,02%, macro-F1 0,6121. |
+| 2. Khả năng khái quát | 70–75% trên validation, đo thêm tin mới | Chọn siêu tham số theo CV, thử bỏ từng nhóm đặc trưng, học lại khi giữ riêng JD và kiểm tra chéo lồng nhau. | **Giai đoạn hiện tại.** V4 còn phụ thuộc vào tin đã gặp. Kết quả chi tiết ở [mục 11.5](#tin-moi-v4). |
+| 3. Kiểm chứng độc lập | Kiểm tra khả năng vượt 75% trên bộ mới | Đã có công cụ kiểm tra trùng, khóa dữ liệu và so sánh PDF với bản chép tay. | **Chưa đo trên dữ liệu độc lập.** Cần CV và JD mới cùng nhãn do người đánh giá xác lập. |
 
 ### 10.1. Vì sao ưu tiên thêm bằng chứng?
 
 Trong 1.661 cặp qua bộ lọc, v3 dự đoán sai 608 cặp. Đối chiếu từng dòng dự đoán của Logistic Regression, Random Forest và XGBoost cho thấy cả ba cùng sai trên 428 cặp (70,39% số lỗi của v3). Bỏ phiếu đa số, ưu tiên XGBoost nếu cả ba khác nhau, sửa 47 cặp nhưng làm sai thêm 44 cặp. Do đó giai đoạn 1 tập trung vào thông tin đầu vào có thể giải thích và kiểm tra.
 
-### 10.2. Những thay đổi dự kiến trong v4
+### 10.2. Bảy phương pháp đã áp dụng
 
 | Phương pháp | Cách áp dụng cho cặp CV–JD |
 | --- | --- |
@@ -524,4 +526,192 @@ Trong 1.661 cặp qua bộ lọc, v3 dự đoán sai 608 cặp. Đối chiếu t
 | Tối ưu siêu tham số (Hyperparameter Optimization) | Chọn cấu hình bằng dự đoán ngoài phần học trên 6.294 cặp train. Không dò tham số theo nhãn validation. |
 | Kiểm tra chéo theo nhóm (Group Cross-Validation) | Giữ cùng CV trong một nhóm. Đo bổ sung trường hợp cả CV và JD đều chưa có ở lượt học tương ứng. |
 
-**Điều kiện đánh giá.** Luôn ghi accuracy, macro-F1, recall B/C, số lỗi A thành C, số cặp bị từ chối và kết quả khi giữ riêng JD. Đối chiếu thêm các ca tiếng Việt và tiếng Anh có đáp án kiểm tra được. Nếu chưa đủ bằng chứng về lợi ích trên dữ liệu mới, giữ v3 làm cấu hình mặc định và cho phép chạy thử v4 riêng. Việc hoàn thành mã nguồn và việc đạt mục tiêu accuracy được báo cáo tách biệt.
+**Tiêu chí quyết định.** Xét đồng thời accuracy, macro-F1, recall B/C, lỗi A thành C, số cặp bị từ chối và kết quả khi giữ riêng JD. Các ca tiếng Việt và tiếng Anh có đáp án quy tắc dùng để kiểm tra cách xử lý văn bản. Độ chính xác phân loại cần nhãn độc lập cho từng cặp CV–JD.
+
+<a id="ket-qua-v4"></a>
+
+## 11. V4 đã triển khai và kết quả kiểm chứng
+
+**Điểm mới nhìn thấy được khi chấm một CV.** V3 cho biết có thấy Node.js trong CV hay không. V4 còn kiểm tra tin yêu cầu bao nhiêu tháng Node.js, CV nêu kỹ năng ở đâu và có thể gắn kỹ năng ấy với khoảng làm việc nào. Bộ luật trả lời từng yêu cầu. Bộ phân loại dùng các đặc trưng tổng hợp để dự đoán A, B hoặc C. Không có luật tự loại ứng viên khi thiếu một từ khóa.
+
+### 11.1. Những bước thay đổi trong luồng PDF
+
+| Bước trong sơ đồ | Thuật toán, phương pháp và công nghệ ở v4 |
+| --- | --- |
+| 1–2 và 4–7 | Giữ nguyên React, API NestJS, kiểm tra tệp, PDF.js, Naive Bayes, k-NN và bộ tính chất lượng theo nghề. Điểm `overall` vẫn độc lập với JD. |
+| 3 | [Khóa tra cứu](../backend/src/cv-scoring/services/score-identity.ts) phân biệt v3 với v4, giữ ranh giới dòng và thứ tự yêu cầu có ý nghĩa cho v4. Năm và tháng chấm tham gia khóa v4 vì thời lượng công việc kết thúc bằng “hiện tại” có thể thay đổi. |
+| 8 | [Tách JD](../backend/src/ai-engine/algorithms/fit-v4/requirements.ts) theo tiêu đề, mô tả, yêu cầu và thẻ. Chuẩn hóa Unicode, xử lý một số tiêu đề bị dính khi đọc PDF, tìm cụm kỹ năng dài nhất bằng từ điển và biểu thức chính quy. Chỉ có chức danh vẫn chưa đủ để chấm độ phù hợp. |
+| 9 | [Đối chiếu bằng chứng](../backend/src/ai-engine/algorithms/fit-v4/evidence.ts) rồi [tạo thêm 32 đặc trưng](../backend/src/ai-engine/algorithms/fit-v4/features.ts). Vẫn giữ TF-IDF, BM25 và các đặc trưng từ vựng của v3. |
+| 10 | [Bộ suy luận TypeScript](../backend/src/ai-engine/algorithms/local-fit.ts) dùng cơ sở SVD, hệ số Logistic Regression và ngưỡng từ [fit-v4.json](../backend/src/ai-engine/algorithms/fit-v4.json). Kết quả gồm nhãn, điểm và trọng số ba lớp. |
+| 11 | [Mẫu câu tiếng Việt](../backend/src/ai-engine/algorithms/fit-v4/explanation.ts) diễn giải từng yêu cầu. [Hệ chuyên gia](../backend/src/ai-engine/algorithms/expert-system.service.ts) đưa tối đa hai yêu cầu bắt buộc còn cần xác minh vào nhận xét và gợi ý phỏng vấn. |
+| 12 | MongoDB lưu kết quả kèm phiên bản. [Giao diện React](../frontend/src/components/ScoreExplanation.jsx) cho mở riêng phần đối chiếu từng yêu cầu, cách tính độ phù hợp và cách tính chất lượng CV. |
+
+**Phân loại yêu cầu.** Các dòng trong trường `requirements` mặc định là bắt buộc. Cụm “ưu tiên”, “là lợi thế”, “preferred” hoặc “nice to have” có thể đổi mức ưu tiên. Các từ trong chức danh, thẻ và phần mô tả chung chỉ được ghi nhận là có nhắc đến nếu thiếu dấu hiệu mạnh hơn. Một nhóm “Python hoặc Java” cần một phương án. Cùng một kỹ năng xuất hiện lặp ở mô tả và thẻ được gộp lại. Node.js và NodeJS là bí danh. NestJS chỉ cho thấy liên quan đến Node.js theo bảng quan hệ một chiều do dự án xây dựng.
+
+**Tính kinh nghiệm.** Ưu tiên thời lượng ứng viên ghi trực tiếp cho kỹ năng. Nếu thiếu, ghép các khoảng trong mục công việc có nhắc kỹ năng rồi tính độ dài hợp các khoảng theo tháng. Xét một CV dùng Node.js từ 01/2020 đến 07/2021 và từ 01/2021 đến 05/2022. Hai khoảng dài 18 và 16 tháng, giao nhau 6 tháng, nên hệ thống ghi nhận $18+16-6=28$ tháng. Nếu ứng viên nêu rõ chỉ dùng Node.js trong 6 tháng của công việc 5 năm, hệ thống lấy 6 tháng. Khoảng học đại học không tham gia tính thời gian này.
+
+**Giới hạn của suy luận.** Một công việc có thể kéo dài hơn thời gian thực sự sử dụng một công nghệ. Các khoảng lấy từ công việc là ước tính. Từ điển cũng có thể bỏ sót kỹ năng chưa có bí danh, hiểu nhầm câu phủ định hoặc gán sai khi PDF làm mất ranh giới công việc. Người đánh giá nên kiểm tra lại với ứng viên.
+
+| Trạng thái của `localFit.requirements[]` | Diễn giải |
+| --- | --- |
+| `direct` | Có kỹ năng trực tiếp trong CV, JD không đặt mốc thời gian cho kỹ năng này. |
+| `met` | Thời lượng khai báo hoặc ước tính đạt mức tối thiểu. |
+| `short` | Thời lượng quan sát được dưới mức tối thiểu. |
+| `unknown` | Có kỹ năng trực tiếp nhưng chưa xác định được thời lượng. |
+| `related` | Mới thấy kỹ năng liên quan. Không cộng thời gian của kỹ năng đó cho yêu cầu gốc. |
+| `missing` | Chưa thấy bằng chứng trong CV. Ứng viên vẫn có thể có kinh nghiệm thực tế. |
+
+`skillCoverage` ở v4 là tỷ lệ nhóm yêu cầu có kỹ năng được nêu trực tiếp. Tỷ lệ này tính cả `short` và `unknown`. Với yêu cầu bắt buộc, đặc trưng `evidencedRequired` chỉ tính `direct` và `met`. Khi không tìm thấy nhóm yêu cầu nào, API trả `skillCoverage=null`. Bộ phân loại vẫn có thể dùng tín hiệu từ vựng nếu có JD.
+
+<a id="huan-luyen-v4"></a>
+
+### 11.2. Học từ dữ liệu và chọn bộ phân loại
+
+[Chương trình Python](../training/local-fit/v4.py) chỉ đọc 6.294 cặp train khi chọn cấu hình. Mã [trích xuất TypeScript](../training/local-fit/v4-features.ts) nhận văn bản, chỉ số cặp và ngày tham chiếu 01/12/2026. Mã này không nhận nhãn. Khi chạy ứng dụng, công việc đang tiếp diễn được tính đến tháng chấm thực tế.
+
+- **Độ phủ trên train.** Trong 349 JD, bộ luật nhận diện kỹ năng ở 345 tin, yêu cầu bắt buộc ở 225 tin, yêu cầu ưu tiên ở 176 tin và thời lượng theo kỹ năng ở 103 tin. Một JD có thể thuộc nhiều nhóm. Trong 521 CV, 492 CV có ít nhất một kỹ năng gắn với khoảng làm việc hoặc thời lượng tự khai. Các số này đo độ phủ. Bộ dữ liệu chỉ gán nhãn phù hợp cho cả cặp nên chưa xác nhận độ đúng của từng thông tin trích xuất.
+- **18 đặc trưng về yêu cầu và kinh nghiệm.** Gồm số lượng, tỷ lệ có bằng chứng trực tiếp hoặc liên quan, mức độ khớp theo ưu tiên, vị trí tìm thấy bằng chứng và các tỷ lệ về thời gian. Với từng yêu cầu có mốc tối thiểu, tỷ lệ thời gian đạt được bị chặn trên ở 1. Các cờ riêng phân biệt chưa rõ thời gian và thời gian ngắn hơn yêu cầu.
+- **14 đặc trưng về nghề.** Đếm cụm từ của 12 nhóm nghề trong CV và JD, tăng trọng số phần mở đầu, lấy `log(1+x)` rồi chuẩn hóa L2. Nhân từng cặp tọa độ tương ứng để có 12 giá trị. Hai giá trị còn lại là cosine và cờ trùng nhóm nghề có trọng số lớn nhất. Cùng nghề không tự xác nhận một kỹ năng.
+- **Tương tác CV–JD.** Riêng nhánh Logistic Regression dùng TruncatedSVD như [thí nghiệm LSA ở mục 9](#thu-nghiem). Từ 64 thành phần tính trên mỗi phần học, giữ 16 thành phần đầu. Chiếu riêng CV và JD, chuẩn hóa từng vector rồi lấy tích ngoài để có 256 đặc trưng. Tổng chiều của mô hình đã chọn là $15+32+3\times5\,457+16^2=16\,674$.
+
+**Chọn siêu tham số.** Chia 5 phần bằng `StratifiedGroupKFold`, seed 42, giữ cùng CV trong cùng phần. Mỗi lượt học lại từ vựng, IDF, chuẩn hóa và cơ sở SVD từ phần học. So sánh 18 cấu hình Logistic Regression với điều chuẩn L2 và 2 cấu hình XGBoost. Ngưỡng B và C được tìm trên các dự đoán ngoài phần học, trong khoảng 0,60–1,50 bước 0,05. Ưu tiên số dự đoán đúng, dùng macro-F1 để phân định cấu hình đồng hạng.
+
+| Cấu hình tốt nhất theo từng họ | Đúng / 6.294 ngoài phần học | Accuracy | Macro-F1 | Ngưỡng A, B, C |
+| --- | ---: | ---: | ---: | --- |
+| **Logistic Regression, C = 1** | **4.431** | **70,40%** | **0,6930** | 1 · 0,95 · 0,60 |
+| XGBoost, sâu 5, 350 vòng, hệ số L2 bằng 2 | 4.410 | 70,07% | 0,6857 | 1 · 1,05 · 0,60 |
+
+V4 đóng gói Logistic Regression theo kết quả trên. Hệ số nhân các nhóm đầu vào trước khi học lần lượt là 0,1 cho 15 đặc trưng cũ, 0,18 cho 32 đặc trưng mới, 1 cho CV, 2 cho JD, 1 cho phần giao và 3 cho tích ngoài. Mã xuất đã gộp các hệ số này vào trọng số nên NestJS không nhân lần thứ hai. Giá trị 0,18 điều chỉnh thang đo khi áp dụng L2, không có nghĩa kỹ năng chiếm 18% điểm cuối.
+
+Với mỗi lớp $k$, hồi quy tính $m_k=b_k+w_k^\top x$. Dùng công thức $u_k,q_k$ và điểm của bước 10 với ngưỡng v4. Trên chính 6.294 cặp dùng để học lại bộ cuối, accuracy là 87,08%. Khoảng cách với 70,40% ở vòng chọn và 63,02% trên validation cho thấy điểm trên các cặp đã học lạc quan hơn đáng kể. Mỗi lần tải CV chỉ chạy suy luận bằng TypeScript.
+
+<a id="vi-du-v4"></a>
+
+### 11.3. Cùng một PDF, vì sao v4 trả 19 điểm phù hợp?
+
+Dùng [resume.pdf](../backend/test/fixtures/resume.pdf) và [tin Node.js Backend Developer](../evaluation/fixtures/node-job.ts) ở mục 6. [Bài kiểm tra chạy bằng Node.js](../evaluation/scripts/verify-local-v4.ts) đọc PDF trực tiếp. Kiểm tra qua trình duyệt cũng đã gửi tệp tới `POST /api/cv-scoring/candidate-score`, nhận kết quả rồi dùng lại bản lưu trong MongoDB. Có thể đối chiếu với [đầu ra JSON của ví dụ](../evaluation/local-fit/v4-examples.json).
+
+| Yêu cầu nhận diện được | Dữ kiện từ CV | Kết luận của hệ luật |
+| --- | --- | --- |
+| Node.js ít nhất 2 năm, bắt buộc | Có Node.js trong danh sách kỹ năng. Mục việc làm 2020–2025 không gắn Node.js với công việc. | `unknown`. Hỏi lại số tháng, không cộng cả 5 năm. |
+| MongoDB, bắt buộc | Chưa tìm thấy MongoDB trong phần văn bản đã đọc. | `missing`. Cần xác minh thêm. |
+| NestJS, ưu tiên | Có trong danh sách kỹ năng. | `direct`. Không dùng NestJS để suy ra 24 tháng Node.js. |
+| API, được nhắc trong mô tả | Chưa nhận diện được cụm tương ứng. | `missing`. Không nâng thành yêu cầu bắt buộc. |
+
+CV nêu trực tiếp kỹ năng trong **2/4** yêu cầu. Cả hai yêu cầu bắt buộc vẫn cần xác minh. `overall` giữ nguyên **70/100, hạng B**, cả khi chấm chung, chỉ có chức danh hoặc có đủ nội dung JD. Khi có JD, v3 trả **36/100**, v4 trả **19/100**, cả hai chọn nhãn A. Hai số này được tạo từ các bộ phân loại và ngưỡng khác nhau.
+
+Trong `scoringMetadata.localFit.classWeights`, v4 trả $q_A=0{,}677529$, $q_B=0{,}268460$, $q_C=0{,}054011$ sau hiệu chỉnh và chuẩn hóa. Nhãn A đứng đầu. Điểm được tính như sau.
+
+$$
+\operatorname{round}(0\times0{,}677529+50\times0{,}268460+100\times0{,}054011)
+=\operatorname{round}(18{,}8241)=19.
+$$
+
+Các dòng bằng chứng giúp kiểm tra thông tin trong CV và JD. Không thể kết luận riêng việc chưa thấy MongoDB đã làm mất một số điểm cố định. Hệ số của bộ phân loại còn tác động lên từ vựng, tín hiệu nghề và các tương tác. Ví dụ này kiểm chứng được cách tính, chưa có nhãn của chuyên gia tuyển dụng để kết luận nhãn A đúng.
+
+![Kết quả chấm PDF mẫu trên ứng dụng v4 với bằng chứng, ba trọng số và hai điểm tách biệt](../evaluation/local-fit/demo-v4.png)
+
+### 11.4. Độ chính xác trên dữ liệu có nhãn
+
+**Cách đọc phép đo.** Tập validation có 122 CV và 312 JD. Có 1.690/1.693 cặp chứa JD đã xuất hiện trên train. Đây là văn bản CV–JD có sẵn, chưa kiểm tra lỗi đọc PDF trên 1.693 cặp. Bộ lọc từ chối 32 cặp thuộc 2 CV. API không trả nhãn cho những lượt đó. Để đối chiếu với mục 8, bảng chính giữ quy ước cũ tính 32 cặp này là A. Trong 32 cặp có 9 A, 16 B và 7 C.
+
+| Phương pháp | Đúng / 1.693 | Accuracy | Macro-F1 | Recall A | Recall B | Recall C | A thành C |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| V3 mặc định, XGBoost | 1.062 | 62,73% | 0,5976 | 68,53% | 43,88% | 67,22% | 153 |
+| **V4 tích hợp, Logistic Regression** | **1.067** | **63,02%** | **0,6121** | 63,62% | **51,06%** | **72,45%** | 169 |
+| Đối chứng XGBoost với đặc trưng v4 | 1.079 | 63,73% | 0,6082 | 68,64% | 43,88% | 71,02% | 163 |
+
+Cấu hình XGBoost đối chứng có accuracy validation cao nhất trong bảng. So với v3, nó sửa 90 dự đoán sai, làm sai thêm 73 cặp và tăng ròng 17 cặp. Khoảng phân vị 95% theo CV của chênh lệch accuracy từ −0,43 đến +2,35 điểm phần trăm. Khi quyết định bộ phân loại của v4, Logistic Regression đã đứng đầu trên train. Chọn lại theo bảng validation sẽ đưa thông tin từ tập đánh giá vào quyết định chọn mô hình. [Bộ số liệu chi tiết](../evaluation/local-fit/v4-results.json) lưu cả 20 cấu hình và các ma trận nhầm lẫn.
+
+| Nhãn gốc | V4 dự đoán A | V4 dự đoán B | V4 dự đoán C | Thay đổi số đúng so với v3 |
+| --- | ---: | ---: | ---: | ---: |
+| A, 896 cặp | 570 | 157 | 169 | −44 |
+| B, 376 cặp | 139 | 192 | 45 | +27 |
+| C, 421 cặp | 102 | 14 | 305 | +22 |
+
+V4 sửa được 149 dự đoán sai của v3 và làm sai thêm 144 cặp. Tăng ròng **5 cặp**, tương đương **0,30 điểm phần trăm** khi lấy tỷ lệ trước làm tròn. Lấy mẫu lại 10.000 lần theo 122 nhóm CV, mỗi lần giữ nguyên mọi cặp của CV được lấy, cho khoảng phân vị 95% từ **−2,18 đến +2,79 điểm phần trăm**. Khoảng này chứa 0. Chưa đủ bằng chứng rằng accuracy tăng ổn định.
+
+| Cách chọn mẫu | V3 | V4 | Ý nghĩa |
+| --- | ---: | ---: | --- |
+| Tất cả 1.693 cặp, từ chối tính A | 1.062 · 62,73% | 1.067 · 63,02% | So với báo cáo cũ |
+| Chỉ 1.661 cặp qua bộ lọc | 1.053 · 63,40% | 1.058 · 63,70% | Đúng trong các cặp có thể nhận kết quả |
+| Đưa thẳng 1.693 cặp vào bộ phân loại | 1.067 · 63,02% | 1.082 · 63,91% | Bỏ qua bước kiểm tra CV hợp lệ |
+
+**So sánh trong cùng một JD.** Chỉ xét cặp đã qua bộ lọc. Với từng tin, lấy mọi cách ghép một CV nhãn C với một CV nhãn A hoặc B. Tính số lần điểm C lớn hơn đối phương, giữ các lần hòa trong mẫu số. Tin có nhiều cách ghép đóng góp nhiều hơn.
+
+| Phép so sánh | Số JD | V3 | V4 |
+| --- | ---: | ---: | ---: |
+| C cao hơn A | 91 | 1.058/1.615 (65,51%) | 1.080/1.615 (66,87%) |
+| C cao hơn B | 45 | 200/336 (59,52%) | 199/336 (59,23%) |
+
+**Đối chiếu lịch sử trên 128 cặp.** Đây là tập con tại mục 8, có 2 cặp bị từ chối. Cùng quy ước của bảng chính, v3 đúng 81/128 (63,28%) và v4 đúng 75/128 (58,59%). Dự đoán đã lưu của checkpoint 1.850 đúng 91/128 trên CPU và 92/128 trên T4. Lần kiểm tra này chỉ đọc tệp dự đoán cũ qua [dataset.py](../training/local-fit/dataset.py), không chạy Qwen. Không suy rộng tỷ lệ trên 128 cặp sang toàn bộ validation.
+
+<a id="tin-moi-v4"></a>
+
+### 11.5. Giai đoạn 2 đang kiểm tra điều gì?
+
+**Thử bỏ từng nhóm đặc trưng.** Mỗi dòng dùng lại đúng cách chia, ngưỡng, cấu hình Logistic Regression và trọng số theo nhóm của v4. [Mã kiểm chứng](../training/local-fit/evaluate_v4.py) đặt các cột tương ứng bằng 0 sau chuẩn hóa rồi học lại các hệ số trên train. Nhóm thời gian và nhóm ưu tiên đều có tỷ lệ bắt buộc đã đủ bằng chứng. Các nhóm giao nhau nên không cộng dồn mức thay đổi.
+
+| Cấu hình thử trên 1.693 cặp | Đúng | Accuracy | Macro-F1 | Recall B | Recall C | A thành C |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| V4 đủ đặc trưng | 1.067 | 63,02% | 0,6121 | 51,06% | 72,45% | 169 |
+| Bỏ toàn bộ 32 đặc trưng mới | 1.067 | 63,02% | 0,6120 | 50,53% | 73,63% | 178 |
+| Bỏ 14 đặc trưng về nghề | 1.067 | 63,02% | 0,6123 | 50,80% | 73,40% | 175 |
+| Bỏ 18 đặc trưng đối chiếu yêu cầu | 1.071 | 63,26% | 0,6146 | 51,33% | 72,92% | 169 |
+| Bỏ 6 đặc trưng liên quan mốc thời gian | 1.067 | 63,02% | 0,6118 | 50,53% | 72,92% | 169 |
+| Bỏ 5 đặc trưng liên quan mức ưu tiên | 1.064 | 62,85% | 0,6108 | 51,33% | 72,21% | 171 |
+
+**Kết luận về đóng góp.** Bỏ cả 32 đặc trưng mới không đổi số cặp đúng, nhưng tăng 9 lỗi A thành C. Bỏ riêng 18 đặc trưng đối chiếu yêu cầu còn cho thêm 4 cặp đúng. Không nên quy toàn bộ mức tăng so với v3 cho bộ luật mới vì v4 cũng đổi bộ phân loại và cách biểu diễn tương tác. Lợi ích kiểm chứng được của bộ luật là chỉ rõ từng bằng chứng và nội dung cần hỏi lại.
+
+**Khi doanh nghiệp đăng tin mới.** Dùng lại năm nhóm JD của mục 9.4, học lại mỗi lần trên 4.641–5.407 cặp. Cùng 1.693 cặp được dự đoán một lần trong trường hợp JD bị giữ riêng và một lần trong đối chứng luân phiên. Với v4, số đúng giảm từ 1.071 xuống 819 cặp. Để kiểm tra liệu nguyên nhân có liên quan đến cách chọn tham số, dự án chạy thêm [kiểm tra chéo lồng nhau](../training/local-fit/transfer_v4.py).
+
+1. Với mỗi nhóm JD ngoài, bỏ toàn bộ cặp chứa JD nhóm đó khỏi cả bước học lẫn bước chọn tham số. CV validation luôn nằm ngoài train.
+2. Trong phần train còn lại, băm CV và JD thành ba nhóm riêng cho mỗi phía. Với mỗi trong chín tổ hợp, chỉ học trên cặp không chứa CV **và** không chứa JD thuộc hai nhóm đang giữ lại. Dự đoán các cặp thuộc giao của hai nhóm. Mọi cặp trong phần train này có đúng một dự đoán ngoài phần học.
+3. So sánh 10 cấu hình Logistic Regression gồm hai mức điều chuẩn và năm cách phân bổ hệ số cho vector CV, JD và tương tác. Chọn cấu hình và ngưỡng bằng chín phần trên, học lại rồi mới dự đoán các cặp validation của nhóm JD ngoài. Lặp cho cả năm nhóm. Chạy thêm một lần chọn trên toàn bộ train để đo trên validation ban đầu.
+
+| Phương pháp | Accuracy trên JD giữ riêng | Macro-F1 | Recall B | Recall C | A thành C |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Luôn đoán A | 52,92% | 0,2307 | 0,00% | 0,00% | 0 |
+| V3 học lại | 50,74% | 0,3821 | 21,81% | 16,39% | 77 |
+| V4 học lại | 48,38% | 0,4241 | 34,84% | 29,69% | 130 |
+| Đối chứng XGBoost với đặc trưng v4 | 49,79% | 0,3948 | 22,61% | 22,33% | 120 |
+| Logistic Regression chọn bằng kiểm tra chéo lồng nhau | 50,03% | 0,3830 | 15,16% | 25,65% | 142 |
+
+Ba cấu hình v3, v4 và XGBoost đối chứng giữ siêu tham số đã chọn trước trên train ban đầu. XGBoost đối chứng giảm từ 1.081 cặp đúng trong đối chứng luân phiên xuống 843 khi giữ riêng JD. Dòng cuối chọn lại tham số riêng trong từng lượt, chặt hơn về cách tách tin. Cả hai cách vẫn dùng cùng nguồn dữ liệu đã nghiên cứu nhiều lần.
+
+**Hiệu quả của điều chuẩn.** [Kết quả vòng lồng nhau](../evaluation/local-fit/transfer-v4.json) chọn $C=0{,}1$ thay cho $C=1$ ở cả năm lượt, tăng mức phạt L2. Khi giữ riêng JD, mô hình đúng 847 cặp, tăng 28 cặp so với v4. Khoảng phân vị 95% của thay đổi accuracy theo CV từ −0,72 đến +3,76 điểm phần trăm. Số cặp B nhận đúng giảm từ 131 xuống 57. Trên validation ban đầu, cấu hình chọn trên toàn bộ train đúng 1.057 cặp (62,43%), macro-F1 0,5863. Cấu hình thử này chưa được bật trong ứng dụng.
+
+**Quyết định triển khai.** Giữ v3 mặc định và cung cấp v4 để kiểm tra bằng chứng. Chưa có cơ sở công bố mức 65–70% hay 70–75% cho độ chính xác. Khi gặp tin mới, cần đặc biệt kiểm tra lại dự đoán bằng thông tin trong hồ sơ. Quy tắc luôn đoán A có thể có accuracy cao nhờ phân bố nhãn nhưng không tìm được ứng viên thuộc B hoặc C.
+
+### 11.6. Kiểm thử và tái lập
+
+| Phép kiểm tra | Kết quả |
+| --- | --- |
+| [Đối chiếu Python và TypeScript](../training/local-fit/check-v4.ts) | Khớp nhãn và điểm làm tròn trên 7.987/7.987 cặp. Cổng kiểm tra CV và điểm chất lượng của v3 và v4 trùng trên 1.693/1.693 cặp validation. Không có cuộc gọi `fetch`. |
+| [Kiểm thử hệ thống](../backend/test/cv-scoring.e2e-spec.ts) | Tải PDF qua API, lưu MongoDB, tách lịch sử theo phiên bản, trả lại kết quả cũ khi đầu vào không đổi. Bộ kiểm thử chấm điểm đạt 126/126. |
+| [Đối chiếu hai ngôn ngữ](../evaluation/scripts/verify-local-v4.ts) | 6 ca CV kết hợp lần lượt với JD tiếng Việt và tiếng Anh. Đúng 12/12 trạng thái và thời lượng kỳ vọng. Đây là ca kiểm thử được thiết kế trước, không dùng để tính accuracy A/B/C. |
+| [40 trường hợp mô phỏng](../evaluation/local-fit/v4-examples.json) | Cả 40 giữ nguyên chất lượng CV. Trong 8 nghề, v4 cho CV đủ kỹ năng cao hơn CV bớt kỹ năng ở 7 nghề, v3 ở 4 nghề. Ngoại lệ v4 thuộc an toàn thông tin, 64 so với 65 điểm. Cả hai xếp CV đúng nghề cao hơn CV trái nghề ở 8/8 nghề. |
+
+Từ thư mục gốc, cài các gói Node.js theo [README](../README.md) rồi chạy một trong các lệnh kiểm tra hoặc mở ứng dụng. Hai lệnh đầu không cần MongoDB. Lệnh cuối khởi tạo MongoDB tạm và dừng khi nhấn Ctrl+C.
+
+```bash
+backend/node_modules/.bin/ts-node -P backend/tsconfig.json evaluation/scripts/verify-local-v3.ts
+backend/node_modules/.bin/ts-node -P backend/tsconfig.json evaluation/scripts/verify-local-v4.ts
+SCORING_VERSION=v4 AI_SIDECAR_ENABLED=false ./start-all.sh
+```
+
+[Hướng dẫn học lại trên CPU](../training/local-fit/README.md#v4) mô tả cách tạo lại trọng số và ba tệp số liệu. Chạy thử một PDF chỉ cần trọng số đã đóng gói. Mọi phép đánh giá A/B/C trong mục này sử dụng các cặp văn bản có nhãn hoặc dự đoán lịch sử đã có sẵn.
+
+<a id="kiem-chung-doc-lap"></a>
+
+## 12. Giai đoạn 3 cần dữ liệu gì để xác nhận?
+
+**Chưa có kết quả độc lập.** Kho dữ liệu hiện có 7.987 cặp văn bản đã dùng cho phát triển, PDF mẫu và các ca kiểm thử kỹ thuật. Dự án chưa có bộ PDF tiếng Việt và tiếng Anh mới, ghép với JD tiếng Việt mới và được người đánh giá độc lập gán nhãn. Mức trên 75% vẫn là câu hỏi nghiên cứu.
+
+[Công cụ kiểm chứng độc lập](../evaluation/scripts/independent-v4.ts) đã được triển khai để dùng khi có bộ dữ liệu này. Chuẩn bị các cặp có nhãn A/B/C do người đánh giá xác lập trước khi xem dự đoán. Nên có nhiều CV cho mỗi tin, đủ ba lớp và cả hai ngôn ngữ CV. Giữ bản chép tay để có thể chấm cùng một JD hai lần, một lần từ PDF và một lần từ văn bản chuẩn.
+
+1. **Trước khi xem điểm**, dùng `freeze`. Công cụ kiểm tra nội dung CV và JD đã chuẩn hóa với cả train lẫn validation của `fit.jsonl`, từ chối cặp lặp trong bộ mới và ghi mã băm SHA-256 của danh sách cùng tệp đầu vào. Công cụ phát hiện trùng văn bản theo chuẩn hóa, không nhận biết chắc chắn các bản diễn đạt lại.
+2. **Khi chấm**, dùng `evaluate`. Công cụ kiểm tra lại mã băm trước khi chạy v3 và v4 trên CPU. Mỗi bản có số liệu riêng cho CV tiếng Việt, CV tiếng Anh, luồng PDF và bản chép tay nếu có. Công cụ ghi riêng các PDF không đọc được. Với PDF này cần bản chép tay để kiểm tra trùng dữ liệu.
+3. **Khi báo cáo**, công bố số cặp, số lượt bị từ chối, tỷ lệ đúng trong số lượt được chấm, tỷ lệ đúng trên toàn bộ đầu vào, macro-F1, recall từng lớp và ma trận nhầm lẫn. Nếu một lớp không có mẫu được chấm, công cụ để trống macro-F1 ở nhóm đó. Tránh chọn lại trọng số hoặc ngưỡng bằng kết quả này.
+
+Đã thử công cụ bằng dữ liệu mô phỏng, bao gồm PDF trắng, trùng cặp, trùng JD với dữ liệu cũ và thay tệp sau khi khóa. Các kiểm tra đều phát hiện được tình huống tương ứng. Mã băm giúp phát hiện thay đổi, không chứng minh nguồn gốc nhãn. Xem [định dạng và lệnh chạy](../evaluation/local-fit/README.md#du-lieu-doc-lap).

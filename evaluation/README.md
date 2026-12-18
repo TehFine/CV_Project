@@ -12,6 +12,16 @@ backend/node_modules/.bin/ts-node --project backend/tsconfig.json evaluation/scr
 
 Kết quả dự kiến là 70 điểm chất lượng ở cả ba lần chấm, 36 điểm phù hợp và nhãn A khi có đủ JD của tin Node.js. Chương trình kiểm tra cả PDF trắng và yêu cầu không có lệnh gọi `fetch`.
 
+## Bằng chứng theo yêu cầu và kiểm chứng v4
+
+[Báo cáo v4](../docs/co-che-cham-diem-cv.md#ket-qua-v4) trình bày cách xử lý PDF, kỹ năng, mốc thời gian và kết quả của từng phép thử. Có thể [tái lập trên CPU](../training/local-fit/README.md#v4) hoặc [chuẩn bị bộ kiểm thử độc lập](local-fit/README.md#du-lieu-doc-lap).
+
+```bash
+backend/node_modules/.bin/ts-node --project backend/tsconfig.json evaluation/scripts/verify-local-v4.ts
+```
+
+Với cùng CV và tin Node.js, bản đã đóng gói trả 70 điểm chất lượng, 19 điểm phù hợp, nhãn A. Hai yêu cầu bắt buộc cần xác minh là thời gian dùng Node.js và bằng chứng về MongoDB. Lệnh kiểm tra thêm 12 trường hợp tiếng Anh và tiếng Việt cùng 40 ví dụ mô phỏng. [Đầu ra tham chiếu](local-fit/v4-examples.json) ghi số cuộc gọi `fetch` bằng 0.
+
 ## Kiểm chứng v2 cho môn Hệ thống thông minh
 
 Đọc [cơ sở lý thuyết và bài báo gốc](../docs/he-thong-thong-minh.md). Hai phép thử dưới đây chỉ cần Node.js và các gói backend. Chạy tại thư mục gốc sau khi cài `npm --prefix backend ci`.

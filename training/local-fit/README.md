@@ -1,12 +1,14 @@
-# Bộ phân loại CV–JD cục bộ v3
+# Bộ phân loại CV–JD cục bộ v3 và v4
 
 [Đọc kết quả thực nghiệm](../../evaluation/local-fit/README.md) · [Xem mã suy luận NestJS](../../backend/src/ai-engine/algorithms/local-fit.ts)
 
-Xem [quy trình từ PDF đến kết quả và cách tái lập các thí nghiệm bổ sung](../../docs/co-che-cham-diem-cv.md) để phân biệt bộ chấm đang triển khai với các phương án đang kiểm chứng.
+Xem [quy trình từ PDF đến kết quả](../../docs/co-che-cham-diem-cv.md) để phân biệt v3 mặc định và [v4 có đối chiếu từng yêu cầu](#v4).
 
 ## Chạy ứng dụng
 
 Từ thư mục gốc, chạy `SCORING_VERSION=v3 AI_SIDECAR_ENABLED=false ./start-all.sh` sau khi cài các gói Node.js theo [hướng dẫn](../../README.md). Với v3, máy chạy ứng dụng chỉ cần [các cây quyết định đã học](../../backend/src/ai-engine/algorithms/fit-v3.json), không cần Python, GPU, LLM hay API key.
+
+Để chạy v4, đặt `SCORING_VERSION=v4 AI_SIDECAR_ENABLED=false ./start-all.sh`. Backend đã có [từ vựng, cơ sở SVD, hệ số và ngưỡng v4](../../backend/src/ai-engine/algorithms/fit-v4.json). Dự đoán chạy trong Node.js. Python chỉ phục vụ học lại và phân tích số liệu.
 
 | Kết quả | Dữ liệu sử dụng | Cách đọc |
 | --- | --- | --- |
@@ -17,7 +19,7 @@ Từ thư mục gốc, chạy `SCORING_VERSION=v3 AI_SIDECAR_ENABLED=false ./sta
 
 Một chức danh đơn lẻ không tạo dự đoán phù hợp. Nếu không nhận diện được kỹ năng nào trong JD, trường `skillCoverage` trả về `null`. Các tín hiệu từ vựng vẫn được tính. Khi chấm chung hoặc đổi JD, v3 luôn dùng cùng công thức chất lượng CV. Khuyến nghị phỏng vấn lấy từ nhãn phù hợp, độc lập với hạng chất lượng.
 
-## Chạy lại thí nghiệm bằng CPU
+## Chuẩn bị dữ liệu chung và chạy lại v3 bằng CPU
 
 Chạy tại thư mục gốc. Dùng Python 3.11 trên Linux và bộ dữ liệu đã chuẩn bị cho dự án. [Mã chuẩn bị dữ liệu](../cv-feedback-vi/prepare-fit-data.py) cần hai file `train.csv` và `test.csv` của [nguồn CV–JD](https://huggingface.co/datasets/cnamuangtoun/resume-job-description-fit/tree/08978e2) trong `training/cv-feedback-vi/data/cv-jd/`. Nếu đã có `fit.jsonl` đúng phiên bản, bỏ qua bước tạo lại. Không cần tải bất kỳ trọng số mô hình ngôn ngữ nào.
 
@@ -64,7 +66,7 @@ PY=training/local-fit/.venv/bin/python
 
 Các chương trình này chỉ chạy thí nghiệm trên CPU. Chúng không xuất mô hình vào backend và không thay đổi phản hồi của API. Mục [nghiên cứu và số liệu](../../docs/co-che-cham-diem-cv.md#thu-nghiem) giải thích cách tính và các giới hạn.
 
-## Cách học từ dữ liệu
+## Cách học từ dữ liệu của v3
 
 [dataset.py](dataset.py) kiểm tra SHA-256 của file gốc. Chỉ những dòng `split=train` tham gia chọn cấu hình. Kiểm tra chéo phân tầng theo nhóm chia 521 CV thành 5 phần với seed 42. Mỗi lần dùng bốn phần để học, phần còn lại để dự đoán. Tất cả các tin ghép với cùng một CV nằm chung một phần. Từ vựng, tần suất từ, độ dài trung bình, các cột nổi bật và thông số chuẩn hóa được tính lại từ phần học của từng lượt.
 
@@ -85,3 +87,51 @@ Phép đối chứng tuyến tính thử 231 bộ trọng số không âm có t�
 Từ các dự đoán ngoài phần học, thử ngưỡng tương đối $t_A=1$, $t_B,t_C$ từ 0,60 đến 1,50 với bước 0,05. Chọn theo accuracy, ưu tiên macro-F1 nếu các cấu hình bằng accuracy. Với cấu hình tốt nhất mỗi thuật toán, thử thêm các trọng số từ tập $\{0, 0{,}025, 0{,}05, 0{,}10, 0{,}20, 0{,}30\}$ cho ba tín hiệu đã chuẩn hóa. Gọi tổng có trọng số là $s$. Khi bằng số câu đúng, ưu tiên tổng trọng số nhỏ hơn. Trường hợp cả ba bằng 0 giữ nguyên kết quả phân loại đã điều chỉnh ngưỡng.
 
 Với đầu ra ba lớp $p$, tính $u=(p_A e^{-s},p_B/t_B,p_C e^s/t_C)$. Nhãn là lớp có $u$ lớn nhất. Điểm phù hợp là $\operatorname{round}((50u_B+100u_C)/(u_A+u_B+u_C))$. Điểm tóm tắt cả ba lớp nên không thể suy lại nhãn bằng các mốc 50 và 72 của v2. Tập validation chỉ dùng sau khi chốt cấu hình.
+
+<a id="v4"></a>
+
+## Học lại và kiểm tra v4
+
+Dùng cùng `fit.jsonl`, phiên bản Python và gói phụ thuộc như v3. Để kiểm tra một PDF có sẵn, chỉ cần các gói backend và lệnh sau từ thư mục gốc.
+
+```bash
+backend/node_modules/.bin/ts-node -P backend/tsconfig.json evaluation/scripts/verify-local-v4.ts
+```
+
+### Kiểm tra trọng số đã đóng gói
+
+Trên bản dự án mới tải về, sau khi chuẩn bị dữ liệu và Python, chạy các lệnh sau. Hai chương trình học lại để đối chiếu, không ghi lên tệp trọng số trong backend.
+
+```bash
+PY=training/local-fit/.venv/bin/python
+"$PY" training/local-fit/evaluate_v4.py
+"$PY" training/local-fit/transfer_v4.py
+```
+
+- [evaluate_v4.py](evaluate_v4.py) kiểm tra SHA-256, lấy cấu hình từ [kết quả đã lưu](../../evaluation/local-fit/v4-results.json) nếu chưa có lựa chọn cục bộ. Khi có `evaluation/reports/local-fit/v4/selection.json`, chương trình yêu cầu bản xuất bên cạnh nó trùng khớp tệp trong backend. Đầu ra là `evaluation/reports/local-fit/v4/v4-results.json`.
+- [check-v4.ts](check-v4.ts) chạy bộ phân loại NestJS ở tháng tham chiếu của mô hình. Python kiểm tra từng nhãn và điểm nguyên của 7.987 cặp, cùng trạng thái hợp lệ và chất lượng của 1.693 cặp validation. Bộ chấm trong ứng dụng dùng tháng hiện tại cho việc làm đang tiếp diễn.
+- [transfer_v4.py](transfer_v4.py) chạy thí nghiệm riêng cho tin mới, gồm các lần tách đồng thời theo CV và JD. Mỗi nhóm JD ngoài được loại trước cả bước chọn siêu tham số. Kết quả ở `evaluation/reports/local-fit/v4/transfer-v4.json`. Chương trình dùng [cấu hình v4 đã công bố](../../evaluation/local-fit/v4-results.json) làm đối chứng.
+- Các tệp lưu trong `evaluation/reports/` chỉ dùng cục bộ. Báo cáo đã chốt trong `evaluation/local-fit/` chỉ chứa thống kê, cấu hình và ví dụ mô phỏng.
+
+### Tìm lại cấu hình trên 6.294 cặp train
+
+```bash
+PY=training/local-fit/.venv/bin/python
+"$PY" training/local-fit/v4.py
+cmp evaluation/reports/local-fit/v4/fit-v4.json backend/src/ai-engine/algorithms/fit-v4.json
+```
+
+[v4.py](v4.py) ghi `selection.json` và `fit-v4.json` vào `evaluation/reports/local-fit/v4/`. Dùng `--export-only` để học lại từ lần chọn đã lưu. `cmp` không in gì nếu hai tệp giống hệt. Nếu huấn luyện một phiên bản mới, xem cấu hình và khác biệt trước khi thay bản v4 đang dùng. Các lệnh sau dành cho trường hợp muốn thử bản xuất mới trong backend.
+
+```bash
+cp evaluation/reports/local-fit/v4/fit-v4.json backend/src/ai-engine/algorithms/fit-v4.json
+"$PY" training/local-fit/evaluate_v4.py
+(cd backend && npm run build && npm run test:scoring)
+```
+
+### Quy trình chọn tham số
+
+1. [v4-features.ts](v4-features.ts) nhận văn bản và cặp chỉ số, không nhận nhãn. Dùng cùng bộ luật [tách yêu cầu](../../backend/src/ai-engine/algorithms/fit-v4/requirements.ts), [suy luận bằng chứng](../../backend/src/ai-engine/algorithms/fit-v4/evidence.ts) và [biểu diễn nghề](../../backend/src/ai-engine/algorithms/fit-v4/features.ts) với ứng dụng.
+2. Chia 5 phần theo CV. Chỉ dùng phần học để xác định từ vựng, tần suất, chuẩn hóa và cơ sở TruncatedSVD. Vòng chọn thử 18 cấu hình Logistic Regression và 2 cấu hình XGBoost. Với từng cấu hình, ngưỡng A bằng 1, ngưỡng B và C chạy từ 0,60 đến 1,50 bước 0,05. Chọn accuracy ngoài phần học cao nhất, dùng macro-F1 nếu hòa.
+3. Học lại cấu hình đã chọn trên toàn bộ train. [Bản v4 phát hành thử](../../backend/src/ai-engine/algorithms/fit-v4.json) dùng Logistic Regression. Tệp gồm ba vector hệ số, ba hệ số chặn, cơ sở chiếu 16 chiều, thống kê và ngưỡng. Các hệ số nhân từng nhóm đặc trưng đã được gộp vào vector hệ số.
+4. Sau khi cố định mô hình, kiểm tra validation, thử bỏ nhóm đặc trưng, đo lại khi giữ riêng JD và so sánh với kết quả v3. [Báo cáo](../../docs/co-che-cham-diem-cv.md#ket-qua-v4) phân biệt số liệu theo quy ước cũ, số liệu trên các cặp qua bộ lọc và kết quả trực tiếp của bộ phân loại.

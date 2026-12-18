@@ -1,6 +1,8 @@
 # Đánh giá độ phù hợp CV–JD bằng thuật toán cục bộ
 
-**Bộ chấm v3 dùng XGBoost dự đoán đúng 1.062/1.693 cặp validation (62,73%).** Bản v2 đúng 713 cặp (42,11%). Cùng một cách tính, v3 đúng thêm 349 cặp, tăng 20,61 điểm phần trăm. **Logistic Regression đạt cao nhất trên validation** với 1.074 cặp đúng (63,44%), hơn XGBoost 12 cặp.
+**Bộ chấm v3 mặc định dùng XGBoost dự đoán đúng 1.062/1.693 cặp validation (62,73%).** Bản v2 đúng 713 cặp (42,11%). Cùng một cách tính, v3 đúng thêm 349 cặp, tăng 20,61 điểm phần trăm. Logistic Regression gốc đúng 1.074 cặp (63,44%), hơn XGBoost v3 12 cặp.
+
+**[V4 thử nghiệm](#ket-qua-v4)** đúng 1.067/1.693 cặp (63,02%), macro-F1 0,6121. Xem [báo cáo triển khai](../../docs/co-che-cham-diem-cv.md#ket-qua-v4) và [định dạng bộ kiểm thử độc lập](#du-lieu-doc-lap).
 
 [Chạy lại thí nghiệm](../../training/local-fit/README.md) · [Bảng số liệu và ma trận nhầm lẫn dạng JSON](results.json) · [Mã chấm trên NestJS](../../backend/src/ai-engine/algorithms/local-fit.ts)
 
@@ -82,3 +84,64 @@ Khi chạy [CV mẫu PDF](../../backend/test/fixtures/resume.pdf) trong trình d
 ![Hai điểm độc lập trên ứng dụng](demo.png)
 
 Kiểm tra thêm [40 CV giả lập](../fixtures/cvs.ts) cho thấy giới hạn với mô tả ngắn. Điểm phù hợp xếp CV đúng nghề cao hơn CV trái nghề ở 8/8 cặp, nhưng chỉ cao hơn CV bị lược kỹ năng ở 4/8 cặp. Đây là kiểm tra thứ tự, không có nhãn A/B/C chuẩn. Chưa thể suy ra độ chính xác cho các tin tiếng Việt ngắn từ kết quả validation trên bộ dữ liệu này.
+
+<a id="ket-qua-v4"></a>
+
+## 6. Thử nghiệm v4 và các đối chứng
+
+| Phiên bản trên validation | Đúng / 1.693 | Accuracy | Macro-F1 | Recall B | Recall C | A thành C |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| V3 đang mặc định | 1.062 | 62,73% | 0,5976 | 43,88% | 67,22% | 153 |
+| V4 đã đóng gói | 1.067 | 63,02% | 0,6121 | 51,06% | 72,45% | 169 |
+| XGBoost với đặc trưng v4 | 1.079 | 63,73% | 0,6082 | 43,88% | 71,02% | 163 |
+| Logistic Regression chọn bằng cách giữ riêng CV và JD trên train | 1.057 | 62,43% | 0,5863 | 40,96% | 60,57% | 132 |
+
+Bảng dùng cùng quy ước 32 cặp bị từ chối tính A như mục 3. Trên 1.661 cặp thực sự qua bộ lọc, v4 đúng 1.058 cặp (63,70%). V4 đã chọn Logistic Regression bằng kiểm tra chéo trên train trước khi đo validation. Khoảng phân vị 95% theo CV của thay đổi accuracy giữa v4 và v3 từ −2,18 đến +2,79 điểm phần trăm. Khi giữ riêng JD, v4 đạt 48,38%, XGBoost với đặc trưng v4 đạt 49,79% và v3 đạt 50,74%. Chưa đủ cơ sở thay v3 làm mặc định.
+
+| Tệp kết quả | Nội dung kiểm tra |
+| --- | --- |
+| [v4-results.json](v4-results.json) | Chọn cấu hình, độ phủ bằng chứng, ma trận nhầm lẫn, ba cách tính theo bộ lọc, 128 cặp lịch sử, xếp hạng trong từng JD, ảnh hưởng khi bỏ đặc trưng và giữ riêng JD |
+| [transfer-v4.json](transfer-v4.json) | Kiểm tra chéo lồng nhau, chọn lại mức điều chuẩn mà không dùng nhãn của nhóm JD ngoài |
+| [v4-examples.json](v4-examples.json) | PDF mẫu, 12 ca kiểm tra luật song ngữ và 40 hồ sơ mô phỏng |
+| [Ảnh kết quả v4](demo-v4.png) | Màn hình ứng viên sau khi tải PDF qua ứng dụng với dữ liệu demo |
+
+Đọc [báo cáo triển khai](../../docs/co-che-cham-diem-cv.md#ket-qua-v4) hoặc [chạy lại trên CPU](../../training/local-fit/README.md#v4).
+
+<a id="du-lieu-doc-lap"></a>
+
+## 7. Chuẩn bị bộ kiểm thử độc lập
+
+Giai đoạn này cần CV và JD chưa sử dụng trong dự án cùng nhãn do con người xác lập trước khi xem đầu ra của hệ thống. Dùng thư mục riêng ngoài Git hoặc `evaluation/reports/independent/` đã được loại khỏi Git. Mỗi người tham gia chỉ nên cung cấp dữ liệu được phép sử dụng cho đánh giá. Giữ các tệp văn bản ở UTF-8.
+
+Ví dụ sau minh họa cấu trúc `pairs.json` bằng tên tệp và nhãn giả. Khi dùng nhãn thật, đặt `annotation` thành `human` và cung cấp nhãn đã được người đánh giá xác nhận. Trường này do người tạo khai báo. Chương trình không thể xác minh ai gán nhãn.
+
+```json
+{
+  "annotation": "fixture",
+  "pairs": [
+    {
+      "pdf": "cv-01.pdf",
+      "transcript": "cv-01.txt",
+      "jd": "job-01.txt",
+      "cvLanguage": "en",
+      "jdLanguage": "vi",
+      "label": "B"
+    }
+  ]
+}
+```
+
+- `pdf` và `jd` trỏ đến tệp trong cùng thư mục dữ liệu. `jd` chứa nội dung tin bằng tiếng Việt. `cvLanguage` nhận `vi` hoặc `en`. `label` nhận `A`, `B` hoặc `C`.
+- `transcript` trỏ đến bản chép tay để kiểm tra riêng lỗi đọc PDF. Cần trường này nếu PDF không đọc được hoặc vượt giới hạn 10 MB của phép thử. Khi thiếu bản chép tay của một PDF đọc được, kết quả chấm văn bản chuẩn chỉ tính trên các hồ sơ có bản chép tay.
+- Chuẩn bị `training/cv-feedback-vi/data/cv-jd/fit.jsonl` đúng SHA-256 để loại trùng và cài các gói backend. Chạy từ thư mục gốc. Lệnh đầu kiểm tra dữ liệu rồi tạo mới `locked.sha256`. Lệnh thứ hai kiểm tra mã băm trước khi chấm bằng v3 và v4.
+
+```bash
+DIR=evaluation/reports/independent
+TS=backend/node_modules/.bin/ts-node
+"$TS" -P backend/tsconfig.json evaluation/scripts/independent-v4.ts freeze "$DIR"
+"$TS" -P backend/tsconfig.json evaluation/scripts/independent-v4.ts evaluate "$DIR" > "$DIR/results.json"
+```
+
+[Công cụ](../scripts/independent-v4.ts) từ chối ghi đè mã băm, từ chối cặp lặp và kiểm tra trùng văn bản sau chuẩn hóa Unicode, chữ hoa thường và khoảng trắng. Cần kiểm tra thủ công các JD diễn đạt lại và các bản CV sửa đổi của cùng người. Một lần đánh giá mới nên dùng thư mục mới và lưu lại mã băm ban đầu để đối chiếu.
+
+Kết quả gồm hai phiên bản, mỗi phiên bản chia theo nguồn PDF hoặc bản chép tay và theo ngôn ngữ CV. `accuracy_accepted` là số đúng chia số có nhãn dự đoán. `correct_over_all` chia số đúng cho toàn bộ mẫu đầu vào, kể cả lượt bị từ chối. `rejected_ABC` đếm lượt không có kết quả theo nhãn gốc. `macro_f1_accepted` là `null` khi không đủ cả ba lớp trong phần được chấm. Không dùng số liệu mô phỏng để kết luận đạt mục tiêu kiểm chứng độc lập.
