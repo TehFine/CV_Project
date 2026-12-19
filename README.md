@@ -1,8 +1,8 @@
 # NexCV — Hệ thống thông minh hỗ trợ đánh giá CV
 
-**Bài toán môn Hệ thống thông minh** là suy ra cấp độ kinh nghiệm, đánh giá hồ sơ theo nghề và giải thích kết quả từ văn bản CV cùng mô tả công việc (JD) nếu có. V3 mặc định và v4 thử nghiệm đều chấm trực tiếp bằng NestJS, không cần LLM, khóa API, Python hay GPU.
+**Bài toán môn Hệ thống thông minh** là suy ra cấp độ kinh nghiệm, đánh giá hồ sơ theo nghề và giải thích kết quả từ văn bản CV cùng mô tả công việc (JD) nếu có. V3 mặc định cùng hai phiên bản thử nghiệm v4 và v4.1 đều chấm trực tiếp bằng NestJS, không cần LLM, khóa API, Python hay GPU.
 
-**[Quy trình từ PDF đến điểm chất lượng và nhãn phù hợp CV–JD](docs/co-che-cham-diem-cv.md)** · [Lộ trình và giai đoạn hiện tại](docs/co-che-cham-diem-cv.md#lo-trinh) · [Thử nghiệm v4](docs/co-che-cham-diem-cv.md#ket-qua-v4) · [Cơ sở lý thuyết và bài báo gốc](docs/he-thong-thong-minh.md)
+**[Quy trình từ PDF đến điểm chất lượng và nhãn phù hợp CV–JD](docs/co-che-cham-diem-cv.md)** · [Lộ trình và giai đoạn hiện tại](docs/co-che-cham-diem-cv.md#lo-trinh) · [Kết quả giai đoạn 2 với v4.1](docs/co-che-cham-diem-cv.md#giai-doan-2-v41) · [Cơ sở lý thuyết và bài báo gốc](docs/he-thong-thong-minh.md)
 
 | Câu hỏi hệ thống giải quyết | Thuật toán hoặc tri thức được sử dụng |
 | --- | --- |
@@ -10,8 +10,8 @@
 | Ứng viên chưa ghi cấp bậc thì suy ra thế nào? | Hệ chuyên gia với 12 luật có thứ tự ưu tiên, suy diễn tiến một lượt |
 | Kỹ năng và kinh nghiệm được biểu diễn ra sao? | Từ điển theo nghề, bí danh, biểu thức chính quy và hợp khoảng thời gian |
 | Khi chưa chọn tin, hồ sơ giống mẫu nào? | Độ tương đồng Jaccard và hồi quy k‑NN có trọng số trên tối đa 3 mẫu cùng nghề |
-| CV có phù hợp với tin tuyển dụng không? | TF‑IDF, BM25 và khớp kỹ năng. V3 phân loại bằng XGBoost. V4 dùng thêm SVD và Logistic Regression. |
-| CV có bằng chứng gì cho từng yêu cầu của tin? | V4 tách yêu cầu bắt buộc, ưu tiên và phương án thay thế. Luật kiểm tra thời gian theo từng kỹ năng rồi đưa đặc trưng vào bộ phân loại cục bộ. |
+| CV có phù hợp với tin tuyển dụng không? | TF‑IDF, BM25 và khớp kỹ năng. V3 phân loại bằng XGBoost. V4 dùng thêm SVD và Logistic Regression. V4.1 phối hợp hồi quy với XGBoost theo độ tương đồng giữa JD mới và các JD đã học. |
+| CV có bằng chứng gì cho từng yêu cầu của tin? | V4 và v4.1 tách yêu cầu bắt buộc, ưu tiên và phương án thay thế. Luật kiểm tra thời gian theo từng kỹ năng rồi đưa đặc trưng vào bộ phân loại cục bộ. |
 | Vì sao hai nghề cho điểm khác nhau? | Tổng có trọng số theo nghề, chuẩn hóa lại khi thiếu tiêu chí |
 
 **Ví dụ suy luận.** Với cùng ba năm kinh nghiệm và dấu hiệu microservices, hệ thống suy ra Middle. Khi hồ sơ đề cập thêm system design, luật Senior ưu tiên 80 được chọn trước luật Middle ưu tiên 65. Cả hai hồ sơ thử nghiệm đều không ghi cấp bậc. [Chạy lại 12 tình huống và kiểm tra từng thành phần điểm](evaluation/README.md).
@@ -37,12 +37,17 @@ Lần đầu chạy, `mongodb-memory-server` cần tải bản MongoDB phù hợ
 SCORING_VERSION=v3 AI_SIDECAR_ENABLED=false ./start-all.sh
 ```
 
-Để chạy thử v4, dùng `SCORING_VERSION=v4 AI_SIDECAR_ENABLED=false ./start-all.sh` và mở **Đối chiếu từng yêu cầu** trong kết quả chấm theo tin. V4 cũng chạy hoàn toàn bằng NestJS, không dùng LLM hay khóa API. Xem [số liệu và giới hạn](docs/co-che-cham-diem-cv.md#ket-qua-v4) trước khi so sánh hai phiên bản.
+Để thử [v4.1 ở giai đoạn 2](docs/co-che-cham-diem-cv.md#giai-doan-2-v41), chạy lệnh dưới đây. Mở **Đối chiếu từng yêu cầu** và **Cách tính điểm phù hợp** khi chấm theo tin. Đổi thành `SCORING_VERSION=v4` để xem bản đối chứng. Cả hai lưu kết quả riêng theo phiên bản.
+
+```bash
+SCORING_VERSION=v4.1 AI_SIDECAR_ENABLED=false ./start-all.sh
+```
 
 Các phép thử sau dùng gói backend đã cài và chạy độc lập với giao diện và MongoDB.
 
 ```bash
-npm --prefix backend test -- --runInBand local-fit.spec.ts
+npm --prefix backend test -- --runInBand local-fit
+backend/node_modules/.bin/ts-node --project backend/tsconfig.json evaluation/scripts/verify-local-v4.ts v4.1
 backend/node_modules/.bin/ts-node --project backend/tsconfig.json evaluation/scripts/verify-local-v4.ts
 backend/node_modules/.bin/ts-node --project backend/tsconfig.json evaluation/scripts/verify-local-v3.ts
 backend/node_modules/.bin/ts-node --project backend/tsconfig.json evaluation/scripts/verify-local.ts
@@ -59,7 +64,7 @@ Khi chạy ứng dụng, mở [giao diện](http://127.0.0.1:5173) và kiểm tr
 | Nhà tuyển dụng | employer_demo@nexcv.vn | demo123 |
 | Quản trị viên | admin@nexcv.vn | admin123 |
 
-Để chấm theo JD, đăng nhập bằng tài khoản ứng viên, mở tin **Node.js Backend Developer**, chọn **Xem mức độ phù hợp** và tải [CV mẫu](backend/test/fixtures/resume.pdf) lên. Nhà tuyển dụng có thể mở danh sách ứng viên của tin rồi chọn **Chấm điểm CV bằng AI**. Ở v3, cùng một hồ sơ giữ nguyên điểm chất lượng khi đổi tin. Khi có JD, xem thêm điểm phù hợp riêng và kỹ năng khớp. Mốc 68/100 theo tin và 70/100 khi chấm chung thuộc bản đối chứng v2.
+Để chấm theo JD, đăng nhập bằng tài khoản ứng viên, mở tin **Node.js Backend Developer**, chọn **Xem mức độ phù hợp** và tải [CV mẫu](backend/test/fixtures/resume.pdf) lên. Nhà tuyển dụng có thể mở danh sách ứng viên của tin rồi chọn **Chấm điểm CV bằng AI**. Từ v3, cùng một hồ sơ giữ nguyên điểm chất lượng khi đổi tin. Khi có JD, xem thêm điểm phù hợp riêng và kỹ năng khớp. Mốc 68/100 theo tin và 70/100 khi chấm chung thuộc bản đối chứng v2.
 
 Có thể đổi cổng khi máy đang chạy dịch vụ khác.
 
@@ -104,12 +109,12 @@ Dùng `systemctl --user stop nexcv-frontend nexcv-backend nexcv-sidecar` để d
 
 ## Cách chấm CV
 
-**Các phiên bản cục bộ v3 và v4** tách hai câu hỏi.
+**Các phiên bản cục bộ v3, v4 và v4.1** tách hai câu hỏi.
 
 - **CV được trình bày và mô tả năng lực tốt đến đâu?** `overall` và hạng A–D chỉ dùng CV, gồm điểm theo nghề tự nhận diện và ước lượng k‑NN khi đủ dữ kiện. Cột từ khóa JD bị loại khỏi điểm chất lượng, các trọng số còn lại được chuẩn hóa.
 - **CV khớp với công việc này đến đâu?** Khi có mô tả, yêu cầu hoặc thẻ công việc, `scoringMetadata.localFit` trả điểm 0–100, nhãn A/B/C, độ tương đồng TF‑IDF, BM25 chuẩn hóa, kỹ năng khớp và thiếu. Khuyến nghị tuyển dụng dùng nhãn này. Nhãn A ở đây là “Không phù hợp”, khác với hạng A của CV.
 
-[Huấn luyện và kiểm thử](training/local-fit/README.md) sử dụng 6.294 cặp train và 1.693 cặp validation. Tham số [v3](backend/src/ai-engine/algorithms/fit-v3.json) và [v4](backend/src/ai-engine/algorithms/fit-v4.json) nằm trong backend. V4 trả thêm `scoringMetadata.localFit.requirements` cùng giải thích tiếng Việt. Các trường này mô tả bằng chứng nhận diện được trong CV. Người đọc cần xác minh kinh nghiệm thực tế.
+[Huấn luyện và kiểm thử](training/local-fit/README.md) sử dụng 6.294 cặp train và 1.693 cặp validation. Tham số [v3](backend/src/ai-engine/algorithms/fit-v3.json), [v4](backend/src/ai-engine/algorithms/fit-v4.json) và [v4.1](backend/src/ai-engine/algorithms/fit-v4.1.json) nằm trong backend. V4 và v4.1 trả thêm `scoringMetadata.localFit.requirements` cùng giải thích tiếng Việt. Các trường này mô tả bằng chứng nhận diện được trong CV. Người đọc cần xác minh kinh nghiệm thực tế.
 
 **Chế độ mở rộng của v2** có thể trả thêm `scoringMetadata.fit` ở mức A (Không phù hợp), B (Có tiềm năng phù hợp) hoặc C (Phù hợp). Nhãn này độc lập với điểm và hạng A–D của CV.
 
@@ -117,7 +122,7 @@ Backend kiểm tra kích thước, phần mở rộng và nội dung file. Giớ
 
 PDF dùng PDF.js, DOCX dùng Mammoth, DOC dùng Antiword. File không đọc được hoặc không đạt kiểm tra nội dung CV sẽ không tạo bản ghi điểm.
 
-Các phiên bản từ v2 đến v4 đều nhận diện nghề, chuẩn hóa từng tiêu chí về 0–100 rồi dùng [bảng trọng số theo nghề](backend/src/ai-engine/scoring/scoring-weights.ts). Kỹ năng viết khác nhau như Node.js và NodeJS được tính một lần. Các tiêu chí trình bày dựa trên văn bản trích xuất, không đánh giá trực tiếp hình ảnh hay layout trang.
+Các phiên bản từ v2 đến v4.1 đều nhận diện nghề, chuẩn hóa từng tiêu chí về 0–100 rồi dùng [bảng trọng số theo nghề](backend/src/ai-engine/scoring/scoring-weights.ts). Kỹ năng viết khác nhau như Node.js và NodeJS được tính một lần. Các tiêu chí trình bày dựa trên văn bản trích xuất, không đánh giá trực tiếp hình ảnh hay layout trang.
 
 | Nghề | Kỹ năng | Kinh nghiệm | Học vấn | Trình bày | Từ khóa |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -153,11 +158,11 @@ Trong cùng một tiến trình NestJS, các yêu cầu trùng nhau gửi đồn
 
 | Biến backend | Mặc định | Công dụng |
 | --- | --- | --- |
-| `SCORING_VERSION` | `v3` | V3 và v4 luôn chạy cục bộ. Đặt `v2` hoặc `v1` để đối chiếu công thức cũ. |
-| `AI_SIDECAR_ENABLED` | Tắt trong v3/v4 | Chỉ có hiệu lực ở v1/v2. Đặt `false` để chấm v2 cục bộ. |
+| `SCORING_VERSION` | `v3` | V3, v4 và v4.1 luôn chạy cục bộ. Đặt `v2` hoặc `v1` để đối chiếu công thức cũ. |
+| `AI_SIDECAR_ENABLED` | Tắt trong v3/v4/v4.1 | Chỉ có hiệu lực ở v1/v2. Đặt `false` để chấm v2 cục bộ. |
 | `AI_SIDECAR_URL` | `http://127.0.0.1:8001` | Điểm kết nối dịch vụ Python. Chỉ đặt địa chỉ tin cậy vì NestJS gửi văn bản CV và JD tới đây. |
 | `AI_SIDECAR_TIMEOUT_MS` | `15000` | Thời gian chờ MiniLM và BERT, tính bằng mili giây. |
-| `AI_FIT_ENABLED` | Tắt trong v3/v4 | Điều khiển riêng Qwen ở v1/v2. |
+| `AI_FIT_ENABLED` | Tắt trong v3/v4/v4.1 | Điều khiển riêng Qwen ở v1/v2. |
 | `AI_FIT_TIMEOUT_MS` | `120000` | Thời gian chờ Qwen, tính bằng mili giây. Hai yêu cầu chạy song song. |
 
 ## Kiểm thử và đánh giá

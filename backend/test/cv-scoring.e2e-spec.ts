@@ -211,7 +211,7 @@ describe('CV scoring with an isolated MongoDB', () => {
     expect(classifyFit).not.toHaveBeenCalled();
   });
 
-  it('saves PDF evidence in v4, keeps quality stable and never reuses a v3 analysis', async () => {
+  it('keeps PDF quality stable and separates v3, v4 and v4.1 in cache and history', async () => {
     const upload = () => score(fixture('pdf'), 'local.pdf', 'evidence test');
     process.env.SCORING_VERSION = 'v3';
     const v3 = analysisOf(await upload().expect(201));
@@ -237,6 +237,21 @@ describe('CV scoring with an isolated MongoDB', () => {
     expect(cached.scoringMetadata?.localFit).toEqual(
       v4.scoringMetadata?.localFit,
     );
+    process.env.SCORING_VERSION = 'v4.1';
+    process.env.AI_SIDECAR_ENABLED = 'true';
+    const transfer = analysisOf(await upload().expect(201));
+    expect(transfer.scoringVersion).toBe('v4.1');
+    expect(transfer.overall).toBe(v4.overall);
+    expect(transfer.scoringMetadata?.localFit?.method).toBe(
+      'Logistic Regression + XGBoost',
+    );
+    expect(transfer.scoringMetadata?.localFit?.requirements).toEqual(
+      v4.scoringMetadata?.localFit?.requirements,
+    );
+    expect([v3.id, v4.id]).not.toContain(transfer.id);
+    const again = analysisOf(await upload().expect(201));
+    expect(again.reused).toBe(true);
+    expect(again.id).toEqual(transfer.id);
     const history = await request(app.getHttpServer())
       .get('/cv-scoring/history')
       .set('Authorization', candidate)
@@ -246,6 +261,12 @@ describe('CV scoring with an isolated MongoDB', () => {
     );
     expect(record?.scoringMetadata?.localFit).toEqual(
       v4.scoringMetadata?.localFit,
+    );
+    const newRecord = json<CvScore[]>(history).find(
+      (s) => s.scoringVersion === 'v4.1',
+    );
+    expect(newRecord?.scoringMetadata?.localFit).toEqual(
+      transfer.scoringMetadata?.localFit,
     );
     expect(analyze).not.toHaveBeenCalled();
     expect(classifyFit).not.toHaveBeenCalled();

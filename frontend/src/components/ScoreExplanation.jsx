@@ -64,7 +64,7 @@ export default function ScoreExplanation({ result }) {
   if (!meta?.weights) return null
   const model = analysis.confidence?.huggingFace
   const { role, hasJd, fit, localFit, categoryWeights, weights } = meta
-  const independent = ['v3', 'v4'].includes(result.scoringVersion ?? analysis.scoringVersion)
+  const independent = ['v3', 'v4', 'v4.1'].includes(result.scoringVersion ?? analysis.scoringVersion)
   const rows = scoreCategories(result)
   const missing = [
     ['error', 'unavailable'].includes(meta.semanticStatus) && 'phân tích ngữ nghĩa',
@@ -109,6 +109,15 @@ export default function ScoreExplanation({ result }) {
           {localFit.classWeights && (
             <details className="mt-2">
               <summary className="cursor-pointer font-medium text-primary">Cách tính điểm phù hợp</summary>
+              {localFit.contextWeight != null && (
+                <p className="mt-2 leading-relaxed">
+                  {localFit.contextWeight === 0
+                    ? 'Không có tin đủ tương tự trong tập học. Hồi quy logistic ước lượng mức phù hợp chung, sau đó phân biệt B và C.'
+                    : localFit.contextWeight === 1
+                      ? 'Tin có cùng biểu diễn từ vựng với một tin đã học. XGBoost chấm mức phù hợp của CV với tin này.'
+                      : `Tin có nội dung gần với một tin đã học. XGBoost đóng góp ${number(100 * localFit.contextWeight)}% vào kết quả, phần còn lại do hồi quy logistic tính.`}
+                </p>
+              )}
               <p className="my-2 leading-relaxed">
                 Nhãn có trọng số lớn nhất được chọn. Điểm phù hợp là trung bình có trọng số của ba
                 mức dưới đây, làm tròn đến số nguyên.

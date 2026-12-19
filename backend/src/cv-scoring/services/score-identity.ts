@@ -5,6 +5,7 @@ import {
   fitEnabled,
   isLocalScoring,
   scoringVersion,
+  usesRequirementEvidence,
 } from '../../ai-engine/scoring/scoring.types';
 
 const digest = (data: string | Buffer) =>
@@ -17,11 +18,12 @@ export function jobHash(
   targetPosition?: string,
 ) {
   const version = scoringVersion();
+  const evidence = usesRequirementEvidence(version);
   const now = new Date();
   // In v4 a line break can start a requirements section. A job ending
   // in "present" also gets a different duration at the next calendar month.
   const criteria = (s = '') =>
-    version === 'v4'
+    evidence
       ? s
           .split(/\r\n?|\n/)
           .map(normalize)
@@ -30,7 +32,7 @@ export function jobHash(
       : normalize(s);
   // v4 gives the opening of the JD extra weight, so order is significant.
   const list = (values: string[] = []) =>
-    version === 'v4'
+    evidence
       ? values.map(criteria).filter(Boolean)
       : [...new Set(values.map(normalize).filter(Boolean))].sort();
   return digest(
@@ -42,7 +44,7 @@ export function jobHash(
       normalize(targetPosition) === normalize(job?.title)
         ? ''
         : normalize(targetPosition),
-      ...(version === 'v4' ? [now.getFullYear(), now.getMonth()] : []),
+      ...(evidence ? [now.getFullYear(), now.getMonth()] : []),
       // A pre-checkpoint analysis must not satisfy a new CV–JD request.
       ...(job && !isLocalScoring(version) && fitEnabled()
         ? [FIT_CHECKPOINT]

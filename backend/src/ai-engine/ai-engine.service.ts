@@ -2,6 +2,7 @@ import {
   fitEnabled,
   isLocalScoring,
   scoringVersion,
+  usesRequirementEvidence,
   type ScoringMetadata,
   type ScoringVersion,
 } from './scoring/scoring.types';
@@ -178,8 +179,9 @@ export class AiEngineService {
             cvText,
             jdText,
             this.tfidf,
-            version === 'v4'
+            usesRequirementEvidence(version)
               ? {
+                  version,
                   title: jobTitle,
                   description: jobDescription,
                   requirements: jobRequirements,

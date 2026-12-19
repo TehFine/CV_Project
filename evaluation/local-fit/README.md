@@ -2,6 +2,8 @@
 
 **Bộ chấm v3 mặc định dùng XGBoost dự đoán đúng 1.062/1.693 cặp validation (62,73%).** Bản v2 đúng 713 cặp (42,11%). Cùng một cách tính, v3 đúng thêm 349 cặp, tăng 20,61 điểm phần trăm. Logistic Regression gốc đúng 1.074 cặp (63,44%), hơn XGBoost v3 12 cặp.
 
+**[V4.1 ở giai đoạn 2](#ket-qua-v41)** đạt 63,73% trên validation, 51,92% khi giữ riêng JD với ngưỡng cố định và 51,45% khi chọn lại ngưỡng trong từng lượt giữ riêng. Chưa đạt mục tiêu 70–75%.
+
 **[V4 thử nghiệm](#ket-qua-v4)** đúng 1.067/1.693 cặp (63,02%), macro-F1 0,6121. Xem [báo cáo triển khai](../../docs/co-che-cham-diem-cv.md#ket-qua-v4) và [định dạng bộ kiểm thử độc lập](#du-lieu-doc-lap).
 
 [Chạy lại thí nghiệm](../../training/local-fit/README.md) · [Bảng số liệu và ma trận nhầm lẫn dạng JSON](results.json) · [Mã chấm trên NestJS](../../backend/src/ai-engine/algorithms/local-fit.ts)
@@ -106,6 +108,51 @@ Bảng dùng cùng quy ước 32 cặp bị từ chối tính A như mục 3. Tr
 | [Ảnh kết quả v4](demo-v4.png) | Màn hình ứng viên sau khi tải PDF qua ứng dụng với dữ liệu demo |
 
 Đọc [báo cáo triển khai](../../docs/co-che-cham-diem-cv.md#ket-qua-v4) hoặc [chạy lại trên CPU](../../training/local-fit/README.md#v4).
+
+<a id="ket-qua-v41"></a>
+
+### 6.1. V4.1 · Báo cáo tiến độ giai đoạn 2
+
+[Báo cáo phương pháp](../../docs/co-che-cham-diem-cv.md#giai-doan-2-v41) · [Kết quả và cấu hình](v4.1-results.json) · [Chạy lại](../../training/local-fit/README.md#v41) · [Ảnh chụp trên web cục bộ](demo-v4.1.png)
+
+| Cùng 1.693 cặp validation | V3 | V4 | V4.1 |
+| --- | ---: | ---: | ---: |
+| Theo quy ước tính 32 cặp bị chặn là A | 1.062 · 62,73% | 1.067 · 63,02% | 1.079 · 63,73% |
+| Chỉ xét 1.661 cặp qua bộ lọc | 1.053 · 63,40% | 1.058 · 63,70% | 1.070 · 64,42% |
+| Bộ phân loại trước bộ lọc | 1.067 · 63,02% | 1.082 · 63,91% | 1.097 · 64,80% |
+| Loại nhóm JD khỏi phần học, giữ ngưỡng ban đầu | 859 · 50,74% | 819 · 48,38% | 879 · 51,92% |
+
+**Cách đọc.** Nhãn thực tế theo hàng A, B, C. Cột là dự đoán của v4.1 trên validation gốc theo quy ước đầu tiên.
+
+| Nhãn | Dự đoán A | Dự đoán B | Dự đoán C |
+| --- | ---: | ---: | ---: |
+| A | 615 | 118 | 163 |
+| B | 171 | 165 | 40 |
+| C | 106 | 16 | 299 |
+
+Số đúng tăng ròng 12 cặp so với v4, macro-F1 giảm từ 0,6121 xuống 0,6082. Trong cùng một tin, v4.1 xếp C cao hơn A ở 1.067/1.615 phép so sánh và cao hơn B ở 217/336 phép so sánh. Chỉ tính các CV qua bộ lọc và giữ các lần hòa trong mẫu số.
+
+**Hiệu chỉnh lồng nhau theo từng nhóm JD.** Trong mỗi lượt, nhóm JD kiểm tra được loại khỏi phần học và phần chọn ngưỡng. Ngưỡng được chọn lại bằng dữ liệu train còn lại.
+
+| Phiên bản | Đúng / 1.693 | Accuracy | Macro-F1 | Recall B | Recall C | A thành C |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| V4, hiệu chỉnh lồng nhau | 847 | 50,03% | 0,3830 | 15,16% | 25,65% | 142 |
+| **V4.1, hiệu chỉnh lồng nhau** | **871** | **51,45%** | **0,4213** | **23,94%** | **28,50%** | **124** |
+
+V4.1 lồng nhau đúng thêm 24 cặp so với kết quả v4 lồng nhau đã công bố. Một lượt chọn ngưỡng trong năm lượt chưa đạt đủ các giới hạn recall B, recall C và A thành C ở train. Trên 1.693 cặp giữ riêng JD, quy tắc luôn dự đoán A đạt 52,92%, còn v4.1 lồng nhau đạt 51,45%. Mục tiêu giai đoạn 2 chưa đạt. Giai đoạn 3 chưa bắt đầu.
+
+**Kiểm thử lần cuối.** Không cộng số lượng của các bộ kiểm thử vì có ca trùng nhau.
+
+| Nội dung | Kết quả |
+| --- | --- |
+| Backend, chấm điểm và API | 117/117, 132/132 và 17/17. Bản build NestJS có đủ ba tệp tham số và trùng khớp mã nguồn. |
+| Frontend | 4/4, kiểm tra mã và build thành công. Đã tải PDF thật trên ứng dụng cục bộ và lấy lại kết quả lưu trong MongoDB tạm. |
+| Python | 8/8 kiểm thử nhỏ về chia nhóm, ẩn nhãn, hiệu chỉnh, trọng số và phối hợp. |
+| Python so với TypeScript | 7.987/7.987 cặp khớp nhãn và điểm. 64 JD rút ngắn khớp thêm 30 trường hợp dùng hồi quy và 34 trường hợp phối hợp. Không tính chúng vào accuracy. Sai số tuyệt đối lớn nhất của trọng số lớp dưới 0,000001. |
+| Cổng kiểm tra CV và chất lượng | Giữ nguyên trên 1.693/1.693 cặp. Không gọi `fetch` trong phép đo cục bộ. |
+| [Ví dụ có kiểm soát](v4.1-examples.json) | 12/12 ca quy tắc tiếng Việt và tiếng Anh đạt. Cả 40 tình huống giữ nguyên chất lượng CV. CV đủ kỹ năng được chấm cao hơn CV thiếu kỹ năng ở 7/8 nghề, cao hơn CV trái nghề ở 7/8 nghề. |
+
+**Hai giới hạn trong ví dụ mô phỏng.** Ở nhóm fullstack, CV đủ kỹ năng nhận 66 điểm, CV bớt kỹ năng nhận 68 điểm. Ở nhóm backend, CV đúng nghề và trái nghề cùng nhận 49 điểm. Đây là kiểm thử hành vi, chưa có nhãn độc lập từ chuyên gia. Giữ v3 làm mặc định và chưa chuyển sang giai đoạn 3.
 
 <a id="du-lieu-doc-lap"></a>
 

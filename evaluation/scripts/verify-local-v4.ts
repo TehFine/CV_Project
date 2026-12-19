@@ -8,18 +8,19 @@ import { fixtures } from "../fixtures/cvs";
 import { offlineEngine } from "./offline-engine";
 
 async function main() {
+  const candidate = process.argv[2] === "v4.1" ? "v4.1" : "v4";
   const originalFetch = globalThis.fetch;
   let calls = 0;
   globalThis.fetch = async () => {
     calls++;
     throw Error("Không được gọi dịch vụ bên ngoài");
   };
-  // Both local versions must skip the sidecar even when enabled by mistake.
+  // All local versions must skip the sidecar even when enabled by mistake.
   process.env.AI_SIDECAR_ENABLED = "true";
   process.env.AI_FIT_ENABLED = "true";
   const engine = offlineEngine();
   type Input = Parameters<typeof engine.analyzeCV>[0];
-  async function score(input: Input, version: "v3" | "v4") {
+  async function score(input: Input, version: "v3" | "v4" | "v4.1") {
     process.env.SCORING_VERSION = version;
     const result = await engine.analyzeCV(input);
     assert(result.isValidCv);
@@ -45,9 +46,9 @@ async function main() {
       pdf("resume.pdf"),
       "resume.pdf",
     );
-    const general = await score({ cvText }, "v4");
-    const title = await score({ cvText, jobTitle: job.jobTitle }, "v4");
-    const result = await score({ cvText, ...job }, "v4");
+    const general = await score({ cvText }, candidate);
+    const title = await score({ cvText, jobTitle: job.jobTitle }, candidate);
+    const result = await score({ cvText, ...job }, candidate);
     const prior = await score({ cvText, ...job }, "v3");
     for (const item of [general, title, result, prior]) {
       assert.equal(item.overall, 70);
@@ -58,9 +59,21 @@ async function main() {
       !general.scoringMetadata?.localFit && !title.scoringMetadata?.localFit,
     );
     const fit = result.scoringMetadata!.localFit!;
-    assert.equal(fit.method, "Logistic Regression");
-    assert.equal(fit.label, "A");
-    assert.equal(fit.score, 19);
+    if (candidate === "v4") {
+      assert.equal(fit.method, "Logistic Regression");
+      assert.equal(fit.label, "A");
+      assert.equal(fit.score, 19);
+    } else {
+      assert.equal(fit.method, "Logistic Regression + XGBoost");
+      assert.equal(fit.contextWeight, 0);
+      assert.equal(fit.label, "A");
+      assert.equal(fit.score, 16);
+      const original = await score({ cvText, ...job }, "v4");
+      assert.deepEqual(
+        fit.requirements,
+        original.scoringMetadata!.localFit!.requirements,
+      );
+    }
     const { A, B, C } = fit.classWeights!;
     assert(Math.abs(A + B + C - 1) < 1e-12);
     assert.equal(fit.classWeights![fit.label], Math.max(A, B, C));
@@ -109,7 +122,7 @@ async function main() {
             ].join("\n"),
             jobDescription: description,
           },
-          "v4",
+          candidate,
         );
         const evidence = check.scoringMetadata!.localFit!.requirements!;
         assert.equal(evidence.length, 1);
@@ -120,15 +133,15 @@ async function main() {
       }
     }
 
-    const scores = new Map<string, { v3: number; v4: number }>();
+    const scores = new Map<string, Record<string, number>>();
     for (const { id, input } of fixtures) {
       const a = await score(input, "v3");
-      const b = await score(input, "v4");
+      const b = await score(input, candidate);
       assert.equal(a.overall, b.overall);
       assert.deepEqual(a.categories, b.categories);
       scores.set(id, {
         v3: a.scoringMetadata!.localFit!.score,
-        v4: b.scoringMetadata!.localFit!.score,
+        [candidate]: b.scoringMetadata!.localFit!.score,
       });
     }
     const profiles = fixtures
@@ -139,7 +152,7 @@ async function main() {
         missing: scores.get(role + "-missing")!,
         unrelated: scores.get(role + "-unrelated")!,
       }));
-    const comparisons = (["v3", "v4"] as const).map((version) => ({
+    const comparisons = (["v3", candidate] as const).map((version) => ({
       version,
       matchedAboveMissing: profiles.filter(
         (p) => p.matched[version] > p.missing[version],

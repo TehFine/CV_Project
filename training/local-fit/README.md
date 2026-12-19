@@ -1,14 +1,16 @@
-# Bộ phân loại CV–JD cục bộ v3 và v4
+# Bộ phân loại CV–JD cục bộ v3, v4 và v4.1
 
 [Đọc kết quả thực nghiệm](../../evaluation/local-fit/README.md) · [Xem mã suy luận NestJS](../../backend/src/ai-engine/algorithms/local-fit.ts)
 
-Xem [quy trình từ PDF đến kết quả](../../docs/co-che-cham-diem-cv.md) để phân biệt v3 mặc định và [v4 có đối chiếu từng yêu cầu](#v4).
+Xem [quy trình từ PDF đến kết quả](../../docs/co-che-cham-diem-cv.md) để phân biệt v3 mặc định, [v4 có đối chiếu từng yêu cầu](#v4) và [v4.1 kiểm tra khả năng xử lý JD mới](#v41).
 
 ## Chạy ứng dụng
 
 Từ thư mục gốc, chạy `SCORING_VERSION=v3 AI_SIDECAR_ENABLED=false ./start-all.sh` sau khi cài các gói Node.js theo [hướng dẫn](../../README.md). Với v3, máy chạy ứng dụng chỉ cần [các cây quyết định đã học](../../backend/src/ai-engine/algorithms/fit-v3.json), không cần Python, GPU, LLM hay API key.
 
 Để chạy v4, đặt `SCORING_VERSION=v4 AI_SIDECAR_ENABLED=false ./start-all.sh`. Backend đã có [từ vựng, cơ sở SVD, hệ số và ngưỡng v4](../../backend/src/ai-engine/algorithms/fit-v4.json). Dự đoán chạy trong Node.js. Python chỉ phục vụ học lại và phân tích số liệu.
+
+Với v4.1, chạy `SCORING_VERSION=v4.1 AI_SIDECAR_ENABLED=false ./start-all.sh`. Trường `localFit.contextWeight` là tỷ trọng của XGBoost trong ba trọng số phân loại. Giá trị 0 dùng hoàn toàn hồi quy logistic, 1 dùng hoàn toàn XGBoost. Tỷ trọng này chỉ phụ thuộc vào JD và từ vựng đã học.
 
 | Kết quả | Dữ liệu sử dụng | Cách đọc |
 | --- | --- | --- |
@@ -135,3 +137,42 @@ cp evaluation/reports/local-fit/v4/fit-v4.json backend/src/ai-engine/algorithms/
 2. Chia 5 phần theo CV. Chỉ dùng phần học để xác định từ vựng, tần suất, chuẩn hóa và cơ sở TruncatedSVD. Vòng chọn thử 18 cấu hình Logistic Regression và 2 cấu hình XGBoost. Với từng cấu hình, ngưỡng A bằng 1, ngưỡng B và C chạy từ 0,60 đến 1,50 bước 0,05. Chọn accuracy ngoài phần học cao nhất, dùng macro-F1 nếu hòa.
 3. Học lại cấu hình đã chọn trên toàn bộ train. [Bản v4 phát hành thử](../../backend/src/ai-engine/algorithms/fit-v4.json) dùng Logistic Regression. Tệp gồm ba vector hệ số, ba hệ số chặn, cơ sở chiếu 16 chiều, thống kê và ngưỡng. Các hệ số nhân từng nhóm đặc trưng đã được gộp vào vector hệ số.
 4. Sau khi cố định mô hình, kiểm tra validation, thử bỏ nhóm đặc trưng, đo lại khi giữ riêng JD và so sánh với kết quả v3. [Báo cáo](../../docs/co-che-cham-diem-cv.md#ket-qua-v4) phân biệt số liệu theo quy ước cũ, số liệu trên các cặp qua bộ lọc và kết quả trực tiếp của bộ phân loại.
+
+<a id="v41"></a>
+
+## Giai đoạn 2 · Kiểm tra và học lại v4.1 trên CPU
+
+[Tham số v4.1](../../backend/src/ai-engine/algorithms/fit-v4.1.json) gồm hai hồi quy logistic, 1.050 cây XGBoost, cơ sở SVD, từ vựng và 349 vector JD theo từ vựng dùng chung. Tệp không chứa văn bản CV, vector riêng của từng CV hoặc nhãn của từng cặp. Tệp có thông tin thống kê về từ ngữ của các JD đã học. [Báo cáo](../../docs/co-che-cham-diem-cv.md#giai-doan-2-v41) giải thích cách phối hợp và giới hạn độ chính xác.
+
+### Kiểm thử bản đã đóng gói
+
+Chạy từ thư mục gốc. Lệnh đầu chỉ cần các gói backend. Hai lệnh Python dùng môi trường đã chuẩn bị ở trên. Lệnh cuối cần `fit.jsonl` và chạy lâu hơn vì học lại theo từng nhóm JD để kiểm chứng. Không khởi động dịch vụ mô hình hay cần tài khoản bên ngoài.
+
+```bash
+backend/node_modules/.bin/ts-node -P backend/tsconfig.json evaluation/scripts/verify-local-v4.ts v4.1
+PY=training/local-fit/.venv/bin/python
+"$PY" training/local-fit/test_v41.py
+"$PY" training/local-fit/evaluate_v41.py
+```
+
+[evaluate_v41.py](evaluate_v41.py) đọc cấu hình cục bộ trong `evaluation/reports/local-fit/v4.1/hybrid/` nếu có. Khi chưa có, chương trình lấy các lựa chọn từ [kết quả đóng gói](../../evaluation/local-fit/v4.1-results.json). Chương trình kiểm tra mã băm, kiểm chứng lại v3 và v4, đối chiếu nhãn, điểm, trọng số và tỷ lệ phối hợp với TypeScript. Báo cáo mới nằm ở `evaluation/reports/local-fit/v4.1/hybrid/v4.1-results.json`. Các lệnh không thay tham số trong backend.
+
+### Tái lập từ 6.294 cặp train
+
+Muốn chỉ học lại bản đã chọn, chạy `"$PY" training/local-fit/v41.py --export-only evaluation/local-fit/v4.1-results.json`. Muốn tìm lại cả ngưỡng trên từng phần học, chạy lần lượt các lệnh sau. Có thể chạy lại riêng từng nhóm bằng số tương ứng.
+
+```bash
+set -e
+PY=training/local-fit/.venv/bin/python
+OUT=evaluation/reports/local-fit/v4.1/hybrid
+"$PY" training/local-fit/v41.py
+for group in 0 1 2 3 4; do
+  "$PY" training/local-fit/v41.py --exclude-job-group "$group"
+done
+cmp "$OUT/fit-v4.1.json" backend/src/ai-engine/algorithms/fit-v4.1.json
+"$PY" training/local-fit/evaluate_v41.py
+```
+
+- [v41.py](v41.py) chỉ đọc train khi chọn tham số. Vòng chọn cho hồi quy logistic giữ riêng cả CV và JD, chia mỗi phía thành 5 nhóm, chạy 25 tổ hợp cho mỗi seed 42, 31, 73. Từ vựng, IDF, chuẩn hóa, SVD và trọng số theo CV đều lấy từ phần học của từng lượt. [occupations.ts](occupations.ts) chỉ nhận văn bản và chỉ số tài liệu.
+- Với 825 cặp số hiệu chỉnh, ưu tiên recall B và C cùng đạt 30% trở lên và tỷ lệ A thành C tối đa 13% trên các dự đoán ngoài phần học. Nếu không đạt, chọn tổng mức vi phạm thấp nhất. Sau đó tối đa hóa `accuracy + 0,1 × macro-F1`, ưu tiên tổng độ lớn hiệu chỉnh nhỏ hơn nếu bằng điểm. Các giới hạn trên train không bảo đảm mức tương tự trên validation.
+- XGBoost dùng cấu hình đối chứng v4, chia 5 phần theo CV để chọn ngưỡng. Chương trình ghi `selection.json` và bản xuất. Mỗi lượt `--exclude-job-group` bỏ hẳn nhóm tương ứng trước khi chọn lại cả hai bộ tham số và ghi `nested-0.json` đến `nested-4.json`. `cmp` kiểm tra tệp trọng số có giống hệt bản đã đóng gói hay không.

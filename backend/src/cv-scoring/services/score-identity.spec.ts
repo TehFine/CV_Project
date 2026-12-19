@@ -20,24 +20,27 @@ describe('stored score identity', () => {
     jest.restoreAllMocks();
   });
 
-  it('keeps v4 evidence separate across job sections and months, independent of sidecar toggles', () => {
-    process.env.SCORING_VERSION = 'v4';
-    process.env.AI_FIT_ENABLED = 'true';
-    process.env.AI_SIDECAR_ENABLED = 'true';
-    jest.useFakeTimers().setSystemTime(new Date(2026, 0, 1));
-    const key = jobHash(job);
-    process.env.AI_SIDECAR_ENABLED = 'false';
-    jest.setSystemTime(new Date(2026, 0, 30));
-    expect(jobHash(job)).toEqual(key);
-    expect(jobHash({ ...job, description: 'Phát triển\nAPI' })).not.toEqual(
-      key,
-    );
-    expect(
-      jobHash({ ...job, requirements: [...job.requirements].reverse() }),
-    ).not.toEqual(key);
-    jest.setSystemTime(new Date(2026, 1, 1));
-    expect(jobHash(job)).not.toEqual(key);
-  });
+  it.each(['v4', 'v4.1'])(
+    'keeps %s evidence separate across job sections and months, independent of sidecar toggles',
+    (version) => {
+      process.env.SCORING_VERSION = version;
+      process.env.AI_FIT_ENABLED = 'true';
+      process.env.AI_SIDECAR_ENABLED = 'true';
+      jest.useFakeTimers().setSystemTime(new Date(2026, 0, 1));
+      const key = jobHash(job);
+      process.env.AI_SIDECAR_ENABLED = 'false';
+      jest.setSystemTime(new Date(2026, 0, 30));
+      expect(jobHash(job)).toEqual(key);
+      expect(jobHash({ ...job, description: 'Phát triển\nAPI' })).not.toEqual(
+        key,
+      );
+      expect(
+        jobHash({ ...job, requirements: [...job.requirements].reverse() }),
+      ).not.toEqual(key);
+      jest.setSystemTime(new Date(2026, 1, 1));
+      expect(jobHash(job)).not.toEqual(key);
+    },
+  );
 
   it('ignores Unicode composition, whitespace and order within keyword sets', () => {
     expect(

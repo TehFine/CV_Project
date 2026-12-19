@@ -6,10 +6,18 @@ import {
   compareDocuments,
   fitTokens,
   fitVocabulary,
+  project,
   vectorize,
   type FitCorpus,
   type Sparse,
 } from './local-fit-features';
+import {
+  generalWeights,
+  indexJobs,
+  jobSimilarity,
+  mixWeights,
+  type TransferModel,
+} from './local-fit-v41';
 import {
   prepareCandidate,
   prepareJob,
@@ -26,6 +34,14 @@ type Split = [
   defaultLeft: number,
 ];
 type Tree = (Split | number)[];
+type Hybrid = TransferModel & {
+  context: {
+    method: 'XGBoost';
+    trees: Tree[];
+    thresholds: number[];
+    base: number[];
+  };
+};
 type FitModel = {
   corpus: FitCorpus;
   columns: string[];
@@ -39,14 +55,23 @@ type FitModel = {
   | { method: 'Logistic Regression'; basis: number[][]; coef: number[][] }
 );
 
-function loadModel(version: 'v3' | 'v4') {
+type LocalVersion = 'v3' | 'v4' | 'v4.1';
+
+function loadModel(version: LocalVersion) {
   const model = JSON.parse(
     readFileSync(join(__dirname, `fit-${version}.json`), 'utf8'),
-  ) as FitModel;
-  return { model, vocabulary: fitVocabulary(model.corpus) };
+  ) as FitModel | Hybrid;
+  const vocabulary = fitVocabulary(model.corpus);
+  if ('references' in model) {
+    return {
+      model,
+      vocabulary,
+      jobs: indexJobs(model.references, vocabulary.size),
+    };
+  }
+  return { model, vocabulary };
 }
-let v3: ReturnType<typeof loadModel> | undefined;
-let v4: ReturnType<typeof loadModel> | undefined;
+const models: Partial<Record<LocalVersion, ReturnType<typeof loadModel>>> = {};
 
 // XGBoost uses float32 comparisons and a learned branch for missing sparse values.
 function predictTree(tree: Tree, features: Map<number, number>) {
@@ -59,14 +84,6 @@ function predictTree(tree: Tree, features: Map<number, number>) {
     node = tree[takeLeft ? left : right];
   }
   return Math.fround(node);
-}
-
-function project(vector: Sparse, basis: number[][]) {
-  const coordinates = basis.map((row) =>
-    vector.reduce((n, [i, x]) => n + x * row[i], 0),
-  );
-  const norm = Math.hypot(...coordinates) || 1;
-  return coordinates.map((x) => x / norm);
 }
 
 function predict(
@@ -116,17 +133,16 @@ function predict(
   return logits;
 }
 
-/** Supplying the structured JD opts into the v4 artifact and its evidence rules. */
+/** Preserve v4 for callers that already provide a structured JD without a version. */
 export function classifyLocalFit(
   cvText: string,
   jobText: string,
   tfidf: TfIdfService,
-  criteria?: JobCriteria,
+  criteria?: JobCriteria & { version?: 'v4' | 'v4.1' },
   asOf = new Date(),
 ): LocalFit | undefined {
-  const { model, vocabulary } = criteria
-    ? (v4 ??= loadModel('v4'))
-    : (v3 ??= loadModel('v3'));
+  const version = criteria ? (criteria.version ?? 'v4') : 'v3';
+  const { model, vocabulary, jobs } = (models[version] ??= loadModel(version));
   const prepare = (text: string) =>
     vectorize(fitTokens(text, tfidf), model.corpus, vocabulary);
   const jd = prepare(jobText);
@@ -137,15 +153,29 @@ export function classifyLocalFit(
   const evidence = criteria
     ? requirementFeatures(prepareCandidate(cvText, asOf), prepareJob(criteria))
     : undefined;
-  const logits = predict(model, { ...values, ...evidence?.values }, [
-    cv.vector,
-    jd.vector,
-    overlap,
-  ]);
-  // Relative thresholds are learned on out-of-fold train probabilities.
-  const weights = logits.map(
-    (v, k) => Math.exp(v - Math.max(...logits)) / model.thresholds[k],
-  );
+  const inputs = { ...values, ...evidence?.values };
+  const blocks: [Sparse, Sparse, Sparse] = [cv.vector, jd.vector, overlap];
+  const relative = (classifier: FitModel) => {
+    const logits = predict(classifier, inputs, blocks);
+    // Relative thresholds are learned on out-of-fold train probabilities.
+    return logits.map(
+      (v, k) => Math.exp(v - Math.max(...logits)) / classifier.thresholds[k],
+    );
+  };
+  let weights: number[];
+  let contextWeight: number | undefined;
+  if ('references' in model) {
+    if (!jobs) throw new Error('Missing reference job index');
+    contextWeight = jobSimilarity(jd.vector, jobs);
+    const general = () =>
+      generalWeights(model, inputs, blocks, cvText, jobText);
+    const context = () => relative({ ...model, ...model.context });
+    if (contextWeight === 0) weights = general();
+    else if (contextWeight === 1) weights = context();
+    else weights = mixWeights(contextWeight, general(), context());
+  } else {
+    weights = relative(model);
+  }
   const label = (['A', 'B', 'C'] as const)[
     weights.indexOf(Math.max(...weights))
   ];
@@ -162,6 +192,7 @@ export function classifyLocalFit(
     missingSkills: missing,
   };
   if (evidence) {
+    if (contextWeight !== undefined) result.contextWeight = contextWeight;
     const total = a + b + c;
     result.classWeights = { A: a / total, B: b / total, C: c / total };
     const rank = { required: 0, preferred: 1, mentioned: 2 };

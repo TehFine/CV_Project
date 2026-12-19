@@ -121,67 +121,76 @@ describe('offline job fit', () => {
     );
   });
 
-  it('explains v4 requirements without assuming a duration from seniority or calling an external service', async () => {
-    const baseline = await engine.analyzeCV({ cvText });
-    process.env.SCORING_VERSION = 'v4';
-    const general = await engine.analyzeCV({
-      cvText,
-      jobTitle: 'Lead Developer',
-    });
-    expect(general.scoringMetadata?.localFit).toBeUndefined();
-    expect(general.overall).toBe(baseline.overall);
-    const scored = await engine.analyzeCV({
-      cvText,
-      jobTitle: 'Backend Developer',
-      jobDescription: 'Phát triển API với NestJS.',
-      jobRequirements: [
-        'Node.js ít nhất 2 năm',
-        'Biết MongoDB',
-        'Ưu tiên Nest.js',
-      ],
-      jobTags: ['node', 'mongo', 'NestJS'],
-    });
-    expect(scored.scoringVersion).toBe('v4');
-    expect(scored.overall).toBe(baseline.overall);
-    expect(scored.categories).toEqual(baseline.categories);
-    expect(scored.scoringMetadata).toMatchObject({
-      semanticStatus: 'skipped',
-      nerStatus: 'skipped',
-      fallbackUsed: false,
-      weights: { base: 1, semantic: 0, skillMatch: 0 },
-    });
-    const fit = scored.scoringMetadata!.localFit!;
-    expect(
-      fit.requirements?.map((r) => [r.skill, r.priority, r.status]),
-    ).toEqual([
-      ['nodejs', 'required', 'unknown'],
-      ['mongodb', 'required', 'missing'],
-      ['nestjs', 'preferred', 'direct'],
-      ['api', 'mentioned', 'missing'],
-    ]);
-    expect(fit.skillCoverage).toBe(0.5);
-    const { A, B, C } = fit.classWeights!;
-    expect(A + B + C).toBeCloseTo(1);
-    expect(fit.classWeights![fit.label]).toBe(Math.max(A, B, C));
-    expect(fit.score).toBe(Math.round(50 * B + 100 * C));
-    expect(fit.score).toBeGreaterThanOrEqual(0);
-    expect(fit.score).toBeLessThanOrEqual(100);
-    expect(fit.labelVi).toBe(FIT_LABELS[fit.label]);
-    expect(scored.review).toContain('chưa đủ thông tin xác nhận 24 tháng');
-    expect(scored.review).toContain('Chưa tìm thấy MongoDB');
-    expect(scored.employer_insight.interview_focus[0]).toContain('24 tháng');
-    expect(scored.employer_insight.onboarding_risk).toContain(
-      '2 yêu cầu bắt buộc',
-    );
-    expect(scored.confidence.huggingFace).toBeNull();
-    expect(scored.scoringMetadata?.fit).toBeUndefined();
-    const other = await engine.analyzeCV({
-      cvText,
-      jobDescription: 'unlistedword unknownkeyword',
-    });
-    expect(other.scoringMetadata?.localFit?.skillCoverage).toBeNull();
-    expect(other.scoringMetadata?.localFit?.requirements).toEqual([]);
-  });
+  it.each(['v4', 'v4.1'])(
+    'explains %s requirements without assuming a duration from seniority or calling an external service',
+    async (version) => {
+      const baseline = await engine.analyzeCV({ cvText });
+      process.env.SCORING_VERSION = version;
+      const general = await engine.analyzeCV({
+        cvText,
+        jobTitle: 'Lead Developer',
+      });
+      expect(general.scoringMetadata?.localFit).toBeUndefined();
+      expect(general.overall).toBe(baseline.overall);
+      const scored = await engine.analyzeCV({
+        cvText,
+        jobTitle: 'Backend Developer',
+        jobDescription: 'Phát triển API với NestJS.',
+        jobRequirements: [
+          'Node.js ít nhất 2 năm',
+          'Biết MongoDB',
+          'Ưu tiên Nest.js',
+        ],
+        jobTags: ['node', 'mongo', 'NestJS'],
+      });
+      expect(scored.scoringVersion).toBe(version);
+      expect(scored.overall).toBe(baseline.overall);
+      expect(scored.categories).toEqual(baseline.categories);
+      expect(scored.scoringMetadata).toMatchObject({
+        semanticStatus: 'skipped',
+        nerStatus: 'skipped',
+        fallbackUsed: false,
+        weights: { base: 1, semantic: 0, skillMatch: 0 },
+      });
+      const fit = scored.scoringMetadata!.localFit!;
+      expect(
+        fit.requirements?.map((r) => [r.skill, r.priority, r.status]),
+      ).toEqual([
+        ['nodejs', 'required', 'unknown'],
+        ['mongodb', 'required', 'missing'],
+        ['nestjs', 'preferred', 'direct'],
+        ['api', 'mentioned', 'missing'],
+      ]);
+      expect(fit.skillCoverage).toBe(0.5);
+      const { A, B, C } = fit.classWeights!;
+      expect(A + B + C).toBeCloseTo(1);
+      expect(fit.classWeights![fit.label]).toBe(Math.max(A, B, C));
+      expect(fit.score).toBe(Math.round(50 * B + 100 * C));
+      expect(fit.score).toBeGreaterThanOrEqual(0);
+      expect(fit.score).toBeLessThanOrEqual(100);
+      expect(fit.labelVi).toBe(FIT_LABELS[fit.label]);
+      expect(scored.review).toContain('chưa đủ thông tin xác nhận 24 tháng');
+      expect(scored.review).toContain('Chưa tìm thấy MongoDB');
+      expect(scored.employer_insight.interview_focus[0]).toContain('24 tháng');
+      expect(scored.employer_insight.onboarding_risk).toContain(
+        '2 yêu cầu bắt buộc',
+      );
+      expect(scored.confidence.huggingFace).toBeNull();
+      expect(scored.scoringMetadata?.fit).toBeUndefined();
+      const other = await engine.analyzeCV({
+        cvText,
+        jobDescription: 'unlistedword unknownkeyword',
+      });
+      expect(other.scoringMetadata?.localFit?.skillCoverage).toBeNull();
+      expect(other.scoringMetadata?.localFit?.requirements).toEqual([]);
+      if (version === 'v4.1') {
+        expect(fit.method).toBe('Logistic Regression + XGBoost');
+        expect(other.scoringMetadata?.localFit?.contextWeight).toBe(0);
+      } else {
+        expect(fit.contextWeight).toBeUndefined();
+      }
+    },
+  );
 
   it('defaults to v3, skips title-only scoring and rejects non-CV documents', async () => {
     delete process.env.SCORING_VERSION;

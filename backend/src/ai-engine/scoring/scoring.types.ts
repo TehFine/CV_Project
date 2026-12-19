@@ -2,15 +2,21 @@ import type { RequirementMatch } from '../algorithms/fit-v4/evidence';
 import type { CategoryWeights } from './scoring-weights';
 
 export type ModelStatus = 'success' | 'skipped' | 'unavailable' | 'error';
-export type ScoringVersion = 'v1' | 'v2' | 'v3' | 'v4';
+export type ScoringVersion = 'v1' | 'v2' | 'v3' | 'v4' | 'v4.1';
+export const usesRequirementEvidence = (
+  version: ScoringVersion,
+): version is 'v4' | 'v4.1' => version === 'v4' || version === 'v4.1';
 export function scoringVersion(): ScoringVersion {
   const version = process.env.SCORING_VERSION;
-  return version === 'v1' || version === 'v2' || version === 'v4'
+  return version === 'v1' ||
+    version === 'v2' ||
+    version === 'v4' ||
+    version === 'v4.1'
     ? version
     : 'v3';
 }
 export const isLocalScoring = (version: ScoringVersion) =>
-  version === 'v3' || version === 'v4';
+  version === 'v3' || usesRequirementEvidence(version);
 
 export const FIT_CHECKPOINT = 1850;
 export const fitEnabled = () =>
@@ -46,6 +52,8 @@ export interface LocalFit {
   requirements?: (RequirementMatch & { explanation: string })[];
   // Threshold-adjusted class weights for the score, not hiring probabilities.
   classWeights?: Record<keyof typeof FIT_LABELS, number>;
+  // Mixture weight of the branch trained for similar jobs (v4.1).
+  contextWeight?: number;
 }
 
 export interface ScoringMetadata {

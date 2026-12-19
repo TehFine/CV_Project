@@ -19,7 +19,8 @@ async function main() {
     calls++;
     throw new Error('Offline evaluation only');
   };
-  process.env.SCORING_VERSION = 'v4';
+  const version = process.argv[2] === 'v4.1' ? 'v4.1' : 'v4';
+  process.env.SCORING_VERSION = version;
   process.env.AI_SIDECAR_ENABLED = 'false';
   const tfidf = new TfIdfService();
   const date = new Date(asOf + 'T12:00:00');
@@ -35,11 +36,18 @@ async function main() {
       cvText,
       description,
       tfidf,
-      { description },
+      { description, version },
       date,
     );
     assert(fit && fit.requirements && fit.score >= 0 && fit.score <= 100);
-    rows.push(['ABC'.indexOf(fit.label), fit.score]);
+    const row = ['ABC'.indexOf(fit.label), fit.score];
+    if (version === 'v4.1') {
+      assert(fit.classWeights && fit.contextWeight !== undefined);
+      const { A, B, C } = fit.classWeights;
+      assert(Math.abs(A + B + C - 1) < 1e-12);
+      row.push(A, B, C, fit.contextWeight);
+    }
+    rows.push(row);
     if (check.has(i)) {
       const result = await engine.analyzeCV({
         cvText,
@@ -47,6 +55,7 @@ async function main() {
       });
       quality.push([Number(result.isValidCv), result.overall]);
       if (!result.isValidCv) continue;
+      assert.equal(result.scoringVersion, version);
       const meta = result.scoringMetadata!;
       assert(meta.localFit?.requirements);
       assert.equal(meta.fit, undefined);

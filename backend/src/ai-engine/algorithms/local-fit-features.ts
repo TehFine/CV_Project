@@ -33,6 +33,14 @@ export function fitTokens(text: string, tfidf: TfIdfService) {
 export type FitTokens = ReturnType<typeof fitTokens>;
 export type Sparse = [number, number][];
 
+export function project(vector: Sparse, basis: number[][]) {
+  const coordinates = basis.map((row) =>
+    vector.reduce((n, [i, x]) => n + x * row[i], 0),
+  );
+  const norm = Math.hypot(...coordinates) || 1;
+  return coordinates.map((x) => x / norm);
+}
+
 function unit(vector: Sparse) {
   const norm = Math.sqrt(
     vector.reduce((sum, [, value]) => sum + value ** 2, 0),
